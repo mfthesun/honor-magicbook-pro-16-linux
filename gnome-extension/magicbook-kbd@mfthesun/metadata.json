@@ -1,0 +1,15 @@
+{
+  "uuid": "magicbook-kbd@mfthesun",
+  "name": "MagicBook Keyboard",
+  "description": "Quick Settings control for HONOR MagicBook keyboard backlight, auto-off timer, and Fn-Lock",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/mfthesun/honor-magicbook-pro-16-linux"
+}
