@@ -1,33 +1,45 @@
-# HONOR MagicBook Pro 16 2024 (DRA-XX) — Linux Support Hub
+# HONOR MagicBook Pro 16 2024 (`DRA-XX`) — Linux Support Hub
 
-Поддержка ноутбука **HONOR MagicBook Pro 16 (2024, `DRA-XX`)** на Ubuntu / Linux.
+Сводный хаб по полной поддержке ноутбука **HONOR MagicBook Pro 16 (2024, `DRA-XX`)** на Linux (Ubuntu 24.04 / 26.04, ядро `7.0+`).
 
-## Содержимое этого репозитория
+## Статус компонентов
 
-- **`honor-dra-0.5/`** — DKMS-драйвер `huawei-wmi-dra/0.5` и сервис `honor-dra-helper`:
+| Компонент | Решение | Репозиторий / статус |
+|---|---|---|
+| **WMI, подсветка клавиатуры, ALS, камера `F8`** | `honor-dra-0.5` (`huawei-wmi-dra` DKMS + `honor-dra-helper`) | В этом репозитории (`honor-dra-0.5/`) |
+| **Upstream-патчи (`huawei-wmi` + `systemd hwdb`)** | `platform/x86: huawei-wmi` (тачпад `0x283`/`0x2a3`, LED `0/1/2`, `stop_timeout`) + `atkbd 0xf7` | В этом репозитории (`upstream/`) |
+| **Сканер отпечатков `10a5:a921`** | Открытый драйвер `fpca921` + pure-C `SIGFM` (без проприетарных блобов) | [`libfprint` MR !717](https://gitlab.freedesktop.org/libfprint/libfprint/-/merge_requests/717) · [`mfthesun/fpc-a921`](https://github.com/mfthesun/fpc-a921) |
+| **Звук (6 динамиков + гарнитура + DSP)** | ALC295/ALC269 DKMS + EasyEffects 8.3.3 (реконструкция Histen/Awinic) | [`mfthesun/magicbook-linux-audio`](https://github.com/mfthesun/magicbook-linux-audio) |
+| **Раскладки клавиатуры (`RU` / `EN`)** | Точное соответствие гравировке (Linux XKB + Windows DLL/KLC) | [`mfthesun/magicbook-keyboard-layouts`](https://github.com/mfthesun/magicbook-keyboard-layouts) |
+| **Дисплей (Tianma `TL160MDMP01`)** | Калибровочный ICC-профиль через `colord` | Подключается штатно |
+| **GPU / Media / NPU (Meteor Lake)** | `i915` (`GuC` + `HuC`), `intel_vpu`, Vulkan + VA-API | Для VA-API: `intel-media-va-driver-non-free` |
+
+## Что в этом репозитории
+
+- **`honor-dra-0.5/`**
   - 3-уровневая подсветка клавиатуры (`platform::kbd_backlight`, `max_brightness = 2`) через `\GKBM`/`\SKBM`;
-  - сохранение режима (ручной `0/1/2` и `auto`) при сне/пробуждении (`LED_CORE_SUSPENDRESUME`);
-  - управление таймаутом автовыключения (`stop_timeout` через `\GKBT`/`\SKBT`);
+  - сохранение режима (`0/1/2` и `auto`) при сне и пробуждении (`LED_CORE_SUSPENDRESUME`);
+  - управление таймаутом автовыключения (`stop_timeout` через `\GKBT`/`\SKBT`, `0` = не выключать);
   - точная таблица авто-подсветки по датчику освещённости (ALS) из Windows `osdservice.exe` (`0–110 лк → 60`, `90–260 лк → 30`, `240+ лк → 0`, шаг 5 с);
   - переключение USB-камеры `3277:009f` по клавише `F8`.
-- **`upstream/`** — чистые патчи для отправки в апстрим:
-  - `linux-pdx86/` (`platform/x86: huawei-wmi`: клавиши тачпада `0x283`/`0x2a3`, LED подсветки `0/1/2` + `stop_timeout` + ABI-документация);
-  - `systemd/` (`hwdb.d/60-keyboard.hwdb`: подавление фиктивного скан-кода `0xf7`).
+- **`upstream/`**
+  - `linux-pdx86/` — патчи для `pdx86/platform-drivers-x86` (`for-next`), проверены `checkpatch.pl --strict`;
+  - `systemd/` — патч `hwdb.d/60-keyboard.hwdb` для подавления фиктивного скан-кода `0xf7`.
 
-## Связанные проекты
-
-- **Сканер отпечатков `10a5:a921`**: открытый драйвер `fpca921` + pure-C `SIGFM` ([`libfprint` MR !717](https://gitlab.freedesktop.org/libfprint/libfprint/-/merge_requests/717)) и сборочный репозиторий [`mfthesun/fpc-a921`](https://github.com/mfthesun/fpc-a921).
-- **Звук (6 динамиков + DSP)**: [`mfthesun/magicbook-linux-audio`](https://github.com/mfthesun/magicbook-linux-audio).
-- **Раскладки клавиатуры**: локальный репозиторий `magicbook-keyboard-layouts`.
-
-## Быстрая установка `honor-dra-0.5`
+## Быстрая установка
 
 ```bash
+# 1. WMI-драйвер подсветки клавиатуры, ALS и F8
 sudo bash honor-dra-0.5/install.sh
+
+# 2. Аппаратное декодирование видео Intel Arc (AV1 / HEVC / VP9 / H.264)
+sudo apt install intel-media-va-driver-non-free vainfo
 ```
 
-Для аппаратного декодирования видео на Intel Arc (Meteor Lake) убедитесь, что установлен VA-API драйвер:
+## Полезные команды после установки `honor-dra-0.5`
 
 ```bash
-sudo apt install intel-media-va-driver-non-free vainfo
+cat /sys/class/leds/platform::kbd_backlight/stop_timeout               # текущий таймаут (сек)
+echo 30 | sudo tee /sys/class/leds/platform::kbd_backlight/stop_timeout  # автовыключение через 30 с
+echo 0  | sudo tee /sys/class/leds/platform::kbd_backlight/stop_timeout  # не выключать
 ```
