@@ -1,0 +1,25 @@
+#!/bin/bash
+# Установка: sudo bash install.sh     Откат: sudo bash install.sh --remove
+set -e
+cd "$(dirname "$0")"
+for v in 0.1 0.2 0.3 0.4 0.5; do dkms remove huawei-wmi-dra/$v --all >/dev/null 2>&1 || true; done
+if [ "$1" = "--remove" ]; then
+  systemctl disable --now honor-dra-helper 2>/dev/null || true
+  rm -f /usr/local/sbin/honor-dra-helper.py /etc/systemd/system/honor-dra-helper.service
+  systemctl daemon-reload
+  modprobe -r huawei_wmi; modprobe huawei_wmi; systemctl restart upower
+  echo "Удалено, работает штатный huawei-wmi."; exit 0
+fi
+rm -rf /usr/src/huawei-wmi-dra-0.5 && cp -r huawei-wmi-dra-0.5 /usr/src/
+dkms install huawei-wmi-dra/0.5
+modprobe -r huawei_wmi; modprobe huawei_wmi
+install -m 755 helper/honor-dra-helper.py /usr/local/sbin/
+[ -f /etc/honor-dra-helper.conf ] || install -m 644 helper/honor-dra-helper.conf /etc/
+install -m 644 helper/honor-dra-helper.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable honor-dra-helper >/dev/null 2>&1; systemctl restart honor-dra-helper
+systemctl restart upower
+echo; echo "=== Проверка ==="
+modinfo -n huawei_wmi
+cat /sys/class/leds/platform::kbd_backlight/max_brightness
+systemctl --no-pager -n 5 status honor-dra-helper | tail -5

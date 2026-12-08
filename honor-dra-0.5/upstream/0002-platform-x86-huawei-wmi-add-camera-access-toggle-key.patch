@@ -1,0 +1,36 @@
+From 5e94b495bfb2800770b2e7a117c01bbadfb07f49 Mon Sep 17 00:00:00 2001
+From: Denis Yakovlev <yakovlevjunior@gmail.com>
+Date: Tue, 29 Sep 2026 04:48:28 +0000
+Subject: [PATCH 2/2] platform/x86: huawei-wmi: add camera access toggle key
+
+The camera key (F8) on the HONOR MagicBook Pro 16 (2024, DRA-XX)
+sends HWMI event 0x288 (_Q11 in the DSDT). Pressing it does not
+change anything in hardware: the webcam stays on the USB bus and
+keeps streaming. On Windows the vendor software handles the key.
+
+Map it to KEY_CAMERA_ACCESS_TOGGLE so that userspace can implement
+the camera privacy toggle.
+
+Tested on HONOR MagicBook Pro 16 DRA-XX, BIOS M1020.
+
+Signed-off-by: Denis Yakovlev <yakovlevjunior@gmail.com>
+---
+ drivers/platform/x86/huawei-wmi.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
+index 19ac4f9..f26ef77 100644
+--- a/drivers/platform/x86/huawei-wmi.c
++++ b/drivers/platform/x86/huawei-wmi.c
+@@ -80,6 +80,8 @@ static const struct key_entry huawei_wmi_keymap[] = {
+ 	{ KE_KEY,    0x285, { KEY_VOLUMEDOWN } },
+ 	{ KE_KEY,    0x286, { KEY_VOLUMEUP } },
+ 	{ KE_KEY,    0x287, { KEY_MICMUTE } },
++	// Camera key, the EC does not cut power to the camera
++	{ KE_KEY,    0x288, { KEY_CAMERA_ACCESS_TOGGLE } },
+ 	{ KE_KEY,    0x289, { KEY_WLAN } },
+ 	// Huawei |M| key
+ 	{ KE_KEY,    0x28a, { KEY_CONFIG } },
+-- 
+2.43.0
+

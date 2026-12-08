@@ -1,0 +1,47 @@
+From 7e5ac2a543b120be989a1879e7e4a67da726a86d Mon Sep 17 00:00:00 2001
+From: Denis Yakovlev <yakovlevjunior@gmail.com>
+Date: Tue, 29 Sep 2026 04:48:28 +0000
+Subject: [PATCH 1/2] platform/x86: huawei-wmi: add touchpad toggle keys
+
+On the HONOR MagicBook Pro 16 (2024, DRA-XX) the touchpad key (F3)
+is handled by the embedded controller: it enables or disables the
+touchpad itself and then reports the new state through the HWMI
+event GUID as 0x2a3 (touchpad off) or 0x283 (touchpad on). The
+codes come from the _Q0C/_Q0D query handlers in the DSDT.
+
+These codes are not in the keymap, so they are only logged as
+"Unknown key pressed" and the desktop gets no feedback. Map them to
+KEY_TOUCHPAD_OFF and KEY_TOUCHPAD_ON, so that userspace can show the
+touchpad state (GNOME shows its OSD for these keys).
+
+Tested on HONOR MagicBook Pro 16 DRA-XX, BIOS M1020.
+
+Signed-off-by: Denis Yakovlev <yakovlevjunior@gmail.com>
+---
+ drivers/platform/x86/huawei-wmi.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
+index d6aaf14..19ac4f9 100644
+--- a/drivers/platform/x86/huawei-wmi.c
++++ b/drivers/platform/x86/huawei-wmi.c
+@@ -75,6 +75,7 @@ static struct huawei_wmi *huawei_wmi;
+ static const struct key_entry huawei_wmi_keymap[] = {
+ 	{ KE_KEY,    0x281, { KEY_BRIGHTNESSDOWN } },
+ 	{ KE_KEY,    0x282, { KEY_BRIGHTNESSUP } },
++	{ KE_KEY,    0x283, { KEY_TOUCHPAD_ON } },
+ 	{ KE_KEY,    0x284, { KEY_MUTE } },
+ 	{ KE_KEY,    0x285, { KEY_VOLUMEDOWN } },
+ 	{ KE_KEY,    0x286, { KEY_VOLUMEUP } },
+@@ -90,6 +91,8 @@ static const struct key_entry huawei_wmi_keymap[] = {
+ 	{ KE_IGNORE, 0x293, { KEY_KBDILLUMTOGGLE } },
+ 	{ KE_IGNORE, 0x294, { KEY_KBDILLUMUP } },
+ 	{ KE_IGNORE, 0x295, { KEY_KBDILLUMUP } },
++	// Touchpad disabled by the EC, see 0x283
++	{ KE_KEY,    0x2a3, { KEY_TOUCHPAD_OFF } },
+ 	// Ignore Ambient Light Sensoring
+ 	{ KE_KEY,    0x2c1, { KEY_RESERVED } },
+ 	{ KE_END,	 0 }
+-- 
+2.43.0
+
