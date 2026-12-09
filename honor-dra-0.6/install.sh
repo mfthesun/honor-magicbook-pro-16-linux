@@ -9,6 +9,7 @@ if [ "$1" = "--remove" ]; then
   udevadm control --reload-rules 2>/dev/null || true
   systemctl daemon-reload
   modprobe -r huawei_wmi; modprobe huawei_wmi; systemctl restart upower
+  systemctl restart power-profiles-daemon 2>/dev/null || true
 if [ -n "$SUDO_USER" ]; then
   uid=$(id -u "$SUDO_USER")
   su - "$SUDO_USER" -c "XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus systemctl --user restart org.gnome.SettingsDaemon.Power.target" 2>/dev/null || true
@@ -27,6 +28,7 @@ udevadm trigger --subsystem-match=leds --subsystem-match=platform
 systemctl daemon-reload
 systemctl enable honor-dra-helper >/dev/null 2>&1; systemctl restart honor-dra-helper
 systemctl restart upower
+systemctl restart power-profiles-daemon 2>/dev/null || true
 if [ -n "$SUDO_USER" ]; then
   uid=$(id -u "$SUDO_USER")
   su - "$SUDO_USER" -c "XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus systemctl --user restart org.gnome.SettingsDaemon.Power.target" 2>/dev/null || true
