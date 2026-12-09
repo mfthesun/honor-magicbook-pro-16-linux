@@ -1,0 +1,11 @@
+[Unit]
+Description=HONOR MagicBook DRA-XX helper (auto keyboard backlight, camera key)
+After=systemd-udev-settle.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/sbin/honor-dra-helper.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

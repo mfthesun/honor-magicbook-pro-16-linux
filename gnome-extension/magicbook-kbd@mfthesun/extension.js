@@ -34,8 +34,11 @@ const STR = IS_RU ? {
     min: m => `${m} мин`,
     minLong: m => m === 1 ? '1 минута' : `${m} минут`,
     fnLock: 'Блокировка Fn',
+    osdAuto: 'Подсветка: Авто',
+    osdFnLockOn: 'Fn-Lock: Вкл',
+    osdFnLockOff: 'Fn-Lock: Выкл',
     permTitle: 'Нет прав на запись подсветки',
-    permBody: 'Установите udev-правило: sudo bash honor-dra-0.5/install.sh',
+    permBody: 'Установите udev-правило: sudo bash honor-dra-0.6/install.sh',
 } : {
     title: 'Keyboard',
     modeHeader: 'Backlight',
@@ -52,8 +55,11 @@ const STR = IS_RU ? {
     min: m => `${m} min`,
     minLong: m => m === 1 ? '1 minute' : `${m} minutes`,
     fnLock: 'Fn-Lock',
+    osdAuto: 'Backlight: Auto',
+    osdFnLockOn: 'Fn-Lock: On',
+    osdFnLockOff: 'Fn-Lock: Off',
     permTitle: 'Permission denied for keyboard sysfs',
-    permBody: 'Install the udev rule: sudo bash honor-dra-0.5/install.sh',
+    permBody: 'Install the udev rule: sudo bash honor-dra-0.6/install.sh',
 };
 
 const TIMEOUT_OPTIONS = [
@@ -94,6 +100,7 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         });
 
         this._lastActiveMode = 'auto';
+        this._wasAutoOn = false;
         this._permNotified = false;
         this._syncing = false;
         this._hwMonitor = null;
@@ -134,8 +141,10 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         this._fnSeparator = new PopupMenu.PopupSeparatorMenuItem();
         this._fnLockItem = new PopupMenu.PopupSwitchMenuItem(STR.fnLock, false);
         this._fnLockItem.connect('toggled', (_item, state) => {
-            if (!this._syncing)
-                this._writeSafe(FN_LOCK_PATH, state ? 1 : 0);
+            if (!this._syncing) {
+                if (this._writeSafe(FN_LOCK_PATH, state ? 1 : 0))
+                    this._showOsd('input-keyboard-symbolic', state ? STR.osdFnLockOn : STR.osdFnLockOff);
+            }
         });
         this.menu.addMenuItem(this._fnSeparator);
         this.menu.addMenuItem(this._fnLockItem);
@@ -169,9 +178,21 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         try {
             const file = Gio.File.new_for_path(path);
             this._hwMonitor = file.monitor_file(Gio.FileMonitorFlags.NONE, null);
-            this._hwMonitor.connect('changed', () => this._sync());
+            this._hwMonitor.connect('changed', () => this._sync(true));
         } catch {
             this._hwMonitor = null;
+        }
+    }
+
+    _showOsd(iconName, label) {
+        try {
+            const icon = Gio.ThemedIcon.new(iconName);
+            if (typeof Main.osdWindowManager.showAll === 'function')
+                Main.osdWindowManager.showAll(icon, label);
+            else
+                Main.osdWindowManager.show(-1, icon, label);
+        } catch {
+            // Ignore OSD errors on unsupported shell versions
         }
     }
 
@@ -179,12 +200,14 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         try {
             writeValue(path, value);
             this._sync();
+            return true;
         } catch (e) {
             if (!this._permNotified) {
                 this._permNotified = true;
                 Main.notify(STR.permTitle, STR.permBody);
             }
             this._sync();
+            return false;
         }
     }
 
@@ -216,7 +239,7 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         return seconds === 0 ? STR.never : STR.sec(seconds);
     }
 
-    _sync() {
+    _sync(fromHwEvent = false) {
         this._syncing = true;
         try {
             const hasAuto = fileExists(AUTO_MODE_PATH);
@@ -230,6 +253,9 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
             this._fnLockItem.visible = hasFnLock;
 
             const autoOn = hasAuto && readInt(AUTO_MODE_PATH, 0) === 1;
+            if (fromHwEvent && autoOn && !this._wasAutoOn)
+                this._showOsd('keyboard-brightness-symbolic', STR.osdAuto);
+            this._wasAutoOn = autoOn;
             const maxB = readInt(MAX_BRIGHTNESS_PATH, 2);
             const curB = readInt(BRIGHTNESS_PATH, 0);
 

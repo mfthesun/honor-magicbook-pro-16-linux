@@ -6,7 +6,7 @@
 
 | Компонент | Решение | Репозиторий / статус |
 |---|---|---|
-| **WMI, подсветка клавиатуры, ALS, камера `F8`** | `honor-dra-0.5` (`huawei-wmi-dra` DKMS + `honor-dra-helper`) + расширение GNOME Quick Settings (`magicbook-kbd@mfthesun`) | В этом репозитории (`honor-dra-0.5/`, `gnome-extension/`) |
+| **WMI, подсветка клавиатуры, ALS, вентиляторы, профили, `Fn+R`, камера `F8`** | `honor-dra-0.6` (`huawei-wmi-dra` DKMS + `honor-dra-helper`) + расширение GNOME Quick Settings (`magicbook-kbd@mfthesun`) | В этом репозитории (`honor-dra-0.6/`, `gnome-extension/`) |
 | **Upstream-патчи (`huawei-wmi` + `systemd hwdb`)** | `platform/x86: huawei-wmi` (тачпад `0x283`/`0x2a3`, LED `0/1/2`, `stop_timeout`) + `atkbd 0xf7` | В этом репозитории (`upstream/`) |
 | **Сканер отпечатков `10a5:a921`** | Открытый драйвер `fpca921` + pure-C `SIGFM` (без проприетарных блобов) | [`libfprint` MR !717](https://gitlab.freedesktop.org/libfprint/libfprint/-/merge_requests/717) · [`mfthesun/fpc-a921`](https://github.com/mfthesun/fpc-a921) |
 | **Звук (6 динамиков + гарнитура + DSP)** | ALC295/ALC269 DKMS + EasyEffects 8.3.3 (реконструкция Histen/Awinic) | [`mfthesun/magicbook-linux-audio`](https://github.com/mfthesun/magicbook-linux-audio) |
@@ -16,11 +16,14 @@
 
 ## Что в этом репозитории
 
-- **`honor-dra-0.5/`**
-  - 3-уровневая подсветка клавиатуры (`platform::kbd_backlight`, `max_brightness = 2`) через `\GKBM`/`\SKBM`;
+- **`honor-dra-0.6/`** (предыдущая `honor-dra-0.5/` сохранена для отката)
+  - 3-уровневая подсветка клавиатуры (`platform::kbd_backlight`, `max_brightness = 2`) через `\GKBM`/`\SKBM`, монотонная шкала для GNOME OSD (`0% → 50% (Авто) → 50% (Слабая) → 100% (Сильная)`);
   - сохранение режима (`0/1/2` и `auto`) при сне и пробуждении (`LED_CORE_SUSPENDRESUME`);
   - управление таймаутом автовыключения (`stop_timeout` через `\GKBT`/`\SKBT`, `0` = не выключать);
   - точная таблица авто-подсветки по датчику освещённости (ALS) из Windows `osdservice.exe` (`0–110 лк → 60`, `90–260 лк → 30`, `240+ лк → 0`, шаг 5 с);
+  - `hwmon` (`huawei_wmi`: `fan1_input`, `fan2_input` через `\GFNS` `0x0802`);
+  - `platform_profile` (`balanced` / `performance` через `0x0E04`/`0x0F04` `\STUB`, интеграция с `power-profiles-daemon` / GNOME);
+  - клавиша `Fn+R` (`0x2a7` → `KEY_REFRESH_RATE_TOGGLE`);
   - переключение USB-камеры `3277:009f` по клавише `F8`.
 - **`upstream/`**
   - `linux-pdx86/` — патчи для `pdx86/platform-drivers-x86` (`for-next`), проверены `checkpatch.pl --strict`;
@@ -29,8 +32,8 @@
 ## Быстрая установка
 
 ```bash
-# 1. WMI-драйвер подсветки клавиатуры, ALS, F8 и udev-права для меню GNOME
-sudo bash honor-dra-0.5/install.sh
+# 1. WMI-драйвер подсветки, ALS, вентиляторов, профилей питания, Fn+R, F8 и udev-права для меню GNOME
+sudo bash honor-dra-0.6/install.sh
 
 # 2. Расширение GNOME Quick Settings («Клавиатура»: режим подсветки, таймер, Fn-Lock)
 bash gnome-extension/install.sh
@@ -39,9 +42,11 @@ bash gnome-extension/install.sh
 sudo apt install intel-media-va-driver-non-free vainfo
 ```
 
-## Полезные команды после установки `honor-dra-0.5`
+## Полезные команды после установки `honor-dra-0.6`
 
 ```bash
+sensors                                                                  # обороты вентиляторов (huawei_wmi fan1/fan2)
+powerprofilesctl list                                                    # профили питания (balanced / performance)
 cat /sys/class/leds/platform::kbd_backlight/stop_timeout               # текущий таймаут (сек)
 echo 30 | sudo tee /sys/class/leds/platform::kbd_backlight/stop_timeout  # автовыключение через 30 с
 echo 0  | sudo tee /sys/class/leds/platform::kbd_backlight/stop_timeout  # не выключать
