@@ -527,6 +527,16 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         this._syncBattery();
         this._syncDisplay();
         this._syncFans();
+
+        this._monitorsChangedId = Gio.DBus.session.signal_subscribe(
+            'org.gnome.Mutter.DisplayConfig',
+            'org.gnome.Mutter.DisplayConfig',
+            'MonitorsChanged',
+            '/org/gnome/Mutter/DisplayConfig',
+            null,
+            Gio.DBusSignalFlags.NONE,
+            () => this._syncDisplay()
+        );
     }
 
     _updateSubtitle() {
@@ -844,6 +854,10 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
     }
 
     destroy() {
+        if (this._monitorsChangedId) {
+            Gio.DBus.session.signal_unsubscribe(this._monitorsChangedId);
+            this._monitorsChangedId = 0;
+        }
         this._stopFanTimer();
         this._stopTopOffWatch();
         super.destroy();

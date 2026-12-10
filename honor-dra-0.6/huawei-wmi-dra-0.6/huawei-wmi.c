@@ -81,6 +81,7 @@ struct huawei_wmi {
 	bool kbd_suspended_auto;
 	u8 kbd_level;		/* last level written to KBLF */
 	struct device *dev;
+	struct device *pp_dev;
 
 	struct mutex wmi_lock;
 };
@@ -107,6 +108,9 @@ static const struct key_entry huawei_wmi_keymap[] = {
 	{ KE_IGNORE, 0x293, { KEY_KBDILLUMTOGGLE } },
 	{ KE_IGNORE, 0x294, { KEY_KBDILLUMUP } },
 	{ KE_IGNORE, 0x295, { KEY_KBDILLUMUP } },
+	/* Performance mode changed by the EC (Fn+P): smart/performance */
+	{ KE_IGNORE, 0x2a0, { KEY_RESERVED } },
+	{ KE_IGNORE, 0x2a1, { KEY_RESERVED } },
 	{ KE_KEY,    0x2a3, { KEY_TOUCHPAD_OFF } },
 	{ KE_KEY,    0x2a7, { KEY_REFRESH_RATE_TOGGLE } },
 	/* Keyboard backlight mode changed by the EC (Fn+Space): off/low/high/auto */
@@ -1159,6 +1163,8 @@ static void huawei_wmi_process_key(struct input_dev *idev, int code)
 
 	if (code >= 0x2b1 && code <= 0x2b4)
 		huawei_wmi_kbd_led_notify(code);
+	if ((code == 0x2a0 || code == 0x2a1) && huawei_wmi->pp_dev)
+		platform_profile_notify(huawei_wmi->pp_dev);
 
 	key = sparse_keymap_entry_from_scancode(idev, code);
 	if (!key) {
@@ -1383,6 +1389,8 @@ static void huawei_wmi_pp_setup(struct device *dev)
 	if (IS_ERR(pp))
 		dev_warn(dev, "Failed to register platform_profile: %ld\n",
 			 PTR_ERR(pp));
+	else
+		huawei_wmi->pp_dev = pp;
 }
 
 static int huawei_wmi_probe(struct platform_device *pdev)

@@ -16,8 +16,8 @@ Tested on HONOR MagicBook Pro 16 DRA-XX.
 Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
 ---
  drivers/platform/x86/Kconfig      |  1 +
- drivers/platform/x86/huawei-wmi.c | 83 +++++++++++++++++++++++++++++++
- 2 files changed, 84 insertions(+)
+ drivers/platform/x86/huawei-wmi.c | 91 +++++++++++++++++++++++++++++++
+ 2 files changed, 92 insertions(+)
 
 diff --git a/drivers/platform/x86/Kconfig b/drivers/platform/x86/Kconfig
 index 4e563c4be..b961d3f99 100644
@@ -52,6 +52,33 @@ index 20a3b8d1e..3ac1e1233 100644
  	KBDLIGHT_TIMEOUT_SET		= 0x00001106, /* \SKBT */
  	KBDLIGHT_TIMEOUT_GET		= 0x00001206, /* \GKBT */
  	KBDLIGHT_MODE_GET		= 0x00001306, /* \GKBM */
+@@ -71,6 +74,7 @@ struct huawei_wmi {
+ 	struct led_classdev kbd_cdev;
+ 	bool kbd_available;
+ 	struct device *dev;
++	struct device *pp_dev;
+ 
+ 	struct mutex wmi_lock;
+ };
+@@ -99,6 +103,9 @@ static const struct key_entry huawei_wmi_keymap[] = {
+ 	{ KE_IGNORE, 0x293, { KEY_KBDILLUMTOGGLE } },
+ 	{ KE_IGNORE, 0x294, { KEY_KBDILLUMUP } },
+ 	{ KE_IGNORE, 0x295, { KEY_KBDILLUMUP } },
++	/* Performance mode changed by the EC (Fn+P): smart/performance */
++	{ KE_IGNORE, 0x2a0, { KEY_RESERVED } },
++	{ KE_IGNORE, 0x2a1, { KEY_RESERVED } },
+ 	/* Touchpad disabled by the EC, see 0x283 */
+ 	{ KE_KEY,    0x2a3, { KEY_TOUCHPAD_OFF } },
+ 	{ KE_KEY,    0x2a7, { KEY_REFRESH_RATE_TOGGLE } },
+@@ -1034,6 +1041,8 @@ static void huawei_wmi_process_key(struct input_dev *idev, int code)
+ 
+ 	if (code >= 0x2b1 && code <= 0x2b4)
+ 		huawei_wmi_kbd_led_notify(code);
++	if ((code == 0x2a0 || code == 0x2a1) && huawei_wmi->pp_dev)
++		platform_profile_notify(huawei_wmi->pp_dev);
+ 
+ 	key = sparse_keymap_entry_from_scancode(idev, code);
+ 	if (!key) {
 @@ -1177,6 +1180,85 @@ static void huawei_wmi_hwmon_setup(struct device *dev)
  			 PTR_ERR(hwmon));
  }
@@ -133,6 +160,8 @@ index 20a3b8d1e..3ac1e1233 100644
 +	if (IS_ERR(pp))
 +		dev_warn(dev, "Failed to register platform_profile: %ld\n",
 +			 PTR_ERR(pp));
++	else
++		huawei_wmi->pp_dev = pp;
 +}
 +
  /* Huawei driver */
