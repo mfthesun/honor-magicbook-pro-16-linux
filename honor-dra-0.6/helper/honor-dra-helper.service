@@ -1,5 +1,5 @@
 [Unit]
-Description=HONOR MagicBook DRA-XX helper (auto keyboard backlight, camera key)
+Description=HONOR MagicBook DRA-XX helper (auto keyboard backlight, camera key, Fn+R refresh rate)
 After=systemd-udev-settle.service
 
 [Service]

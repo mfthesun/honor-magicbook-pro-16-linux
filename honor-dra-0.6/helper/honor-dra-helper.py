@@ -6,8 +6,10 @@
    write a backlight level to auto_level, like the Windows HONOR software.
 2. Camera key (F8, KEY_CAMERA_ACCESS_TOGGLE): enable/disable the webcam
    by toggling its USB "authorized" flag, with a desktop notification.
+3. Refresh rate key (Fn+R, KEY_REFRESH_RATE_TOGGLE): cycle built-in display
+   refresh rate (e.g. 60 <-> 120 <-> 165 Hz) via Mutter DisplayConfig + OSD.
 
-Stdlib only. Settings: /etc/honor-dra-helper.conf. Run with --debug to print lux.
+Stdlib + PyGObject (for DisplayConfig). Settings: /etc/honor-dra-helper.conf. Run with --debug to print lux.
 """
 import glob, os, struct, subprocess, sys, threading, time
 
@@ -24,6 +26,7 @@ LADDERS = [
     (240.0, float("inf"), 0),
 ]
 LED = "/sys/class/leds/platform::kbd_backlight"
+KEY_REFRESH_RATE_TOGGLE = 0x232
 KEY_CAMERA_ACCESS_TOGGLE = 0x24D
 EV_KEY = 1
 
@@ -149,19 +152,40 @@ def find_camera():
     return None
 
 
-def notify(text, icon):
+def _iter_user_sessions():
     for bus in glob.glob("/run/user/*/bus"):
         uid = int(bus.split("/")[3])
         if uid < 1000:
             continue
+        user = subprocess.run(["id", "-nu", str(uid)], capture_output=True,
+                              text=True).stdout.strip()
+        if user:
+            yield user, bus
+
+
+def _run_in_session(user, bus, argv):
+    return subprocess.run(
+        ["runuser", "-u", user, "--", "env",
+         f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}", *argv],
+        capture_output=True, text=True, timeout=5,
+    )
+
+
+def notify(text, icon):
+    esc_text = text.replace("'", "\\'")
+    esc_icon = icon.replace("'", "\\'")
+    osd_arg = f"{{'icon': <'{esc_icon}'>, 'label': <'{esc_text}'>}}"
+    for user, bus in _iter_user_sessions():
         try:
-            user = subprocess.run(["id", "-nu", str(uid)], capture_output=True,
-                                  text=True).stdout.strip()
-            subprocess.run(["runuser", "-u", user, "--", "env",
-                            f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
-                            "notify-send", "-i", icon, "-h",
-                            "string:x-canonical-private-synchronous:honor-camera",
-                            text], timeout=5)
+            r = _run_in_session(user, bus, [
+                "gdbus", "call", "--session", "-d", "org.gnome.Shell",
+                "-o", "/org/gnome/Shell", "-m", "org.gnome.Shell.ShowOSD", osd_arg,
+            ])
+            if r.returncode != 0:
+                _run_in_session(user, bus, [
+                    "notify-send", "-i", icon, "-h",
+                    "string:x-canonical-private-synchronous:honor-dra", text,
+                ])
         except Exception as e:
             log("notify failed:", e)
 
@@ -178,6 +202,134 @@ def toggle_camera():
            "camera-disabled-symbolic" if on else "camera-web-symbolic")
 
 
+def toggle_refresh_rate_session(dry_run=False):
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    state = bus.call_sync(
+        "org.gnome.Mutter.DisplayConfig",
+        "/org/gnome/Mutter/DisplayConfig",
+        "org.gnome.Mutter.DisplayConfig",
+        "GetCurrentState",
+        None,
+        None,
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+    )
+    serial, monitors, logical_monitors, _props = state.unpack()
+    if not monitors:
+        log("refresh-rate: no monitors")
+        return
+
+    current_modes = {}
+    target_monitor = None
+    for mon in monitors:
+        conn = mon[0][0]
+        for m in mon[1]:
+            if m[6].get("is-current"):
+                current_modes[conn] = m[0]
+                break
+        if target_monitor is None or (conn.startswith("eDP") and not target_monitor[0][0].startswith("eDP")):
+            target_monitor = mon
+
+    target_conn = target_monitor[0][0]
+    cur_mode = next((m for m in target_monitor[1] if m[6].get("is-current")), None)
+    if not cur_mode:
+        log("refresh-rate: no current mode on", target_conn)
+        return
+
+    cur_id, cur_w, cur_h, cur_rate, _, _, cur_props = cur_mode
+    want_vrr = cur_props.get("refresh-rate-mode") == "variable"
+
+    def _collect(match_vrr):
+        by_hz = {}
+        for m in target_monitor[1]:
+            m_id, w, h, rate, _, _, m_props = m
+            if (w, h) != (cur_w, cur_h):
+                continue
+            is_vrr = m_props.get("refresh-rate-mode") == "variable"
+            if match_vrr is not None and is_vrr != match_vrr:
+                continue
+            hz = round(rate)
+            if hz not in by_hz or m_id == cur_id:
+                by_hz[hz] = (m_id, rate)
+        return sorted(by_hz.values(), key=lambda x: x[1])
+
+    candidates = _collect(want_vrr)
+    if len(candidates) < 2:
+        candidates = _collect(None)
+    if len(candidates) < 2:
+        log("refresh-rate: single mode only on", target_conn)
+        return
+
+    idx = next((i for i, (mid, _) in enumerate(candidates) if mid == cur_id), 0)
+    next_id, next_rate = candidates[(idx + 1) % len(candidates)]
+
+    new_lm = []
+    for x, y, scale, transform, primary, mon_list, _lm_props in logical_monitors:
+        m_entries = []
+        for conn, _vendor, _product, _mon_serial in mon_list:
+            mid = next_id if conn == target_conn else current_modes.get(conn)
+            if mid:
+                m_entries.append((conn, mid, {}))
+        new_lm.append((x, y, scale, transform, primary, m_entries))
+
+    params = GLib.Variant(
+        "(uua(iiduba(ssa{sv}))a{sv})",
+        (serial, 1, new_lm, {}),
+    )
+    if dry_run:
+        print(f"connector={target_conn} current={cur_id} ({cur_rate:.2f} Hz)")
+        print("candidates:", [(mid, round(r, 2)) for mid, r in candidates])
+        print(f"next={next_id} ({next_rate:.2f} Hz)")
+        print("variant:", params.print_(True))
+        return
+
+    bus.call_sync(
+        "org.gnome.Mutter.DisplayConfig",
+        "/org/gnome/Mutter/DisplayConfig",
+        "org.gnome.Mutter.DisplayConfig",
+        "ApplyMonitorsConfig",
+        params,
+        None,
+        Gio.DBusCallFlags.NONE,
+        -1,
+        None,
+    )
+    hz = round(next_rate)
+    lang = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+    label = f"Экран: {hz} Гц" if lang.startswith("ru") else f"Display: {hz} Hz"
+    try:
+        bus.call_sync(
+            "org.gnome.Shell",
+            "/org/gnome/Shell",
+            "org.gnome.Shell",
+            "ShowOSD",
+            GLib.Variant("(a{sv})", ({
+                "icon": GLib.Variant("s", "video-display-symbolic"),
+                "label": GLib.Variant("s", label),
+            },)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+        )
+    except Exception as e:
+        log("refresh-rate OSD failed:", e)
+
+
+def toggle_refresh_rate():
+    script = os.path.abspath(__file__)
+    for user, bus in _iter_user_sessions():
+        try:
+            r = _run_in_session(user, bus, ["/usr/bin/python3", script, "--toggle-refresh-rate"])
+            if r.returncode != 0:
+                log("refresh-rate failed:", r.stderr.strip())
+        except Exception as e:
+            log("refresh-rate error:", e)
+
+
 def key_loop():
     while True:
         dev = find_input("Huawei WMI hotkeys")
@@ -192,14 +344,20 @@ def key_loop():
                     if len(data) < 24:
                         break
                     _, _, typ, code, val = struct.unpack("llHHi", data)
-                    if typ == EV_KEY and code == KEY_CAMERA_ACCESS_TOGGLE and val == 1:
-                        toggle_camera()
+                    if typ == EV_KEY and val == 1:
+                        if code == KEY_CAMERA_ACCESS_TOGGLE:
+                            toggle_camera()
+                        elif code == KEY_REFRESH_RATE_TOGGLE:
+                            toggle_refresh_rate()
         except OSError as e:
             log("input:", e)
         time.sleep(2)   # device went away (module reload): look again
 
 
 if __name__ == "__main__":
+    if "--toggle-refresh-rate" in sys.argv:
+        toggle_refresh_rate_session(dry_run="--dry-run" in sys.argv)
+        sys.exit(0)
     load_conf()
     threading.Thread(target=backlight_loop, daemon=True).start()
     key_loop()

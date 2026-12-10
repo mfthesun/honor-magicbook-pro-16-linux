@@ -23,8 +23,8 @@
   - точная таблица авто-подсветки по датчику освещённости (ALS) из Windows `osdservice.exe` (`0–110 лк → 60`, `90–260 лк → 30`, `240+ лк → 0`, шаг 5 с);
   - `hwmon` (`huawei_wmi`: `fan1_input`, `fan2_input` через `\GFNS` `0x0802`);
   - `platform_profile` (`balanced` / `performance` через `0x0E04`/`0x0F04` `\STUB`, интеграция с `power-profiles-daemon` / GNOME);
-  - клавиша `Fn+R` (`0x2a7` → `KEY_REFRESH_RATE_TOGGLE`);
-  - переключение USB-камеры `3277:009f` по клавише `F8`.
+  - клавиша `Fn+R` (`0x2a7` → `KEY_REFRESH_RATE_TOGGLE`, циклическое переключение `60 ↔ 120 ↔ 165 Гц` через Mutter `DisplayConfig` + нативный OSD GNOME);
+  - переключение USB-камеры `3277:009f` по клавише `F8` с нативным OSD GNOME.
 - **`upstream/`**
   - `linux-pdx86/` — патчи для `pdx86/platform-drivers-x86` (`for-next`), проверены `checkpatch.pl --strict`;
   - `systemd/` — патч `hwdb.d/60-keyboard.hwdb` для подавления фиктивного скан-кода `0xf7`.

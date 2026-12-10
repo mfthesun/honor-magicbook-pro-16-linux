@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Denis Yakovlev <mfthesun@vivaldi.net>
+Date: Thu, 10 Dec 2026 09:12:00 +0300
+Subject: [PATCH 5/5] platform/x86: huawei-wmi: add platform_profile support
+
+On HONOR MagicBook laptops that expose ACPI \STUB and support HWMI
+commands 0x0E04 (get) and 0x0F04 (set), the embedded controller manages
+Smart (0), Performance (1), and Hunter (3) thermal/power profiles.
+
+Register a platform_profile handler ("huawei-wmi") supporting
+balanced (0) and performance (1, also reading 3 as performance) when
+\STUB is present and 0x0E04 returns a recognized mode.
+
+Tested on HONOR MagicBook Pro 16 DRA-XX.
+
+Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
+---
+ drivers/platform/x86/huawei-wmi.c | 75 +++++++++++++++++++++++++++++++
+ 1 file changed, 75 insertions(+)
+
+diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
+index e182a4c..f49c812 100644
+--- a/drivers/platform/x86/huawei-wmi.c
++++ b/drivers/platform/x86/huawei-wmi.c
+@@ -16,6 +16,7 @@
+ #include <linux/leds.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/platform_device.h>
++#include <linux/platform_profile.h>
+ #include <linux/power_supply.h>
+ #include <linux/sysfs.h>
+@@ -42,6 +43,8 @@ enum {
+ 	FN_LOCK_SET			= 0x00000704, /* \SFRS */
+ 	FAN_SPEED_GET			= 0x00000802, /* \GFNS */
+ 	MICMUTE_LED_SET			= 0x00000b04, /* \SMLS */
++	PERF_MODE_GET			= 0x00000e04, /* \STUB */
++	PERF_MODE_SET			= 0x00000f04, /* \STUB */
+ 	KBDLIGHT_TIMEOUT_SET		= 0x00001106, /* \SKBT */
+ 	KBDLIGHT_TIMEOUT_GET		= 0x00001206, /* \GKBT */
+ 	KBDLIGHT_MODE_GET		= 0x00001306, /* \GKBM */
+@@ -1220,6 +1223,77 @@ static void huawei_wmi_hwmon_setup(struct device *dev)
+ 			 PTR_ERR(hwmon));
+ }
+ 
++/* Platform profile (\STUB / 0x0E04 get, 0x0F04 set) */
++
++static int huawei_wmi_pp_probe(void *drvdata, unsigned long *choices)
++{
++	set_bit(PLATFORM_PROFILE_BALANCED, choices);
++	set_bit(PLATFORM_PROFILE_PERFORMANCE, choices);
++	return 0;
++}
++
++static int huawei_wmi_pp_get(struct device *dev,
++			     enum platform_profile_option *profile)
++{
++	u8 ret[0x100] = { 0 };
++	int err;
++
++	err = huawei_wmi_cmd(PERF_MODE_GET, ret, sizeof(ret));
++	if (err)
++		return err;
++
++	switch (ret[1]) {
++	case 0:
++		*profile = PLATFORM_PROFILE_BALANCED;
++		break;
++	case 1:
++	case 3:
++		*profile = PLATFORM_PROFILE_PERFORMANCE;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	return 0;
++}
++
++static int huawei_wmi_pp_set(struct device *dev,
++			     enum platform_profile_option profile)
++{
++	u64 mode;
++
++	switch (profile) {
++	case PLATFORM_PROFILE_BALANCED:
++		mode = 0;
++		break;
++	case PLATFORM_PROFILE_PERFORMANCE:
++		mode = 1;
++		break;
++	default:
++		return -EOPNOTSUPP;
++	}
++
++	return huawei_wmi_cmd(PERF_MODE_SET | (mode << 16), NULL, 0);
++}
++
++static const struct platform_profile_ops huawei_wmi_pp_ops = {
++	.probe = huawei_wmi_pp_probe,
++	.profile_get = huawei_wmi_pp_get,
++	.profile_set = huawei_wmi_pp_set,
++};
++
++static void huawei_wmi_pp_setup(struct device *dev)
++{
++	u8 ret[0x100] = { 0 };
++	struct device *pp;
++	int err;
++
++	if (!acpi_has_method(NULL, "\\STUB"))
++		return;
++
++	err = huawei_wmi_cmd(PERF_MODE_GET, ret, sizeof(ret));
++	if (err || (ret[1] != 0 && ret[1] != 1 && ret[1] != 3))
++		return;
++
++	pp = devm_platform_profile_register(dev, "huawei-wmi", huawei_wmi,
++					    &huawei_wmi_pp_ops);
++	if (IS_ERR(pp))
++		dev_warn(dev, "Failed to register platform_profile: %ld\n",
++			 PTR_ERR(pp));
++}
++
+ static int huawei_wmi_probe(struct platform_device *pdev)
+ {
+ 	const struct wmi_device_id *guid = huawei_wmi_events_id_table;
+@@ -1243,6 +1317,7 @@ static int huawei_wmi_probe(struct platform_device *pdev)
+ 		huawei_wmi_fn_lock_setup(&pdev->dev);
+ 		huawei_wmi_battery_setup(&pdev->dev);
+ 		huawei_wmi_hwmon_setup(&pdev->dev);
++		huawei_wmi_pp_setup(&pdev->dev);
+ 		huawei_wmi_debugfs_setup(&pdev->dev);
+ 	}
+ 
+-- 
+2.53.0
