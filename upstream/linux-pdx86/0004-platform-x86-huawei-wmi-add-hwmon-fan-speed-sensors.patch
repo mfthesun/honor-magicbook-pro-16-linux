@@ -1,6 +1,6 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 423f3ba0fe55bb079cdfae4234000f915561ebcf Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
-Date: Thu, 10 Dec 2026 09:11:00 +0300
+Date: Thu, 10 Dec 2026 09:21:46 +0300
 Subject: [PATCH 4/5] platform/x86: huawei-wmi: add hwmon fan speed sensors
 
 On HONOR MagicBook laptops that expose the ACPI \GFNS method (such as
@@ -15,22 +15,35 @@ Tested on HONOR MagicBook Pro 16 DRA-XX.
 
 Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
 ---
- drivers/platform/x86/huawei-wmi.c | 78 +++++++++++++++++++++++++++++++
- 1 file changed, 78 insertions(+)
+ drivers/platform/x86/Kconfig      |  1 +
+ drivers/platform/x86/huawei-wmi.c | 85 +++++++++++++++++++++++++++++++
+ 2 files changed, 86 insertions(+)
 
+diff --git a/drivers/platform/x86/Kconfig b/drivers/platform/x86/Kconfig
+index 78e39cafe..4e563c4be 100644
+--- a/drivers/platform/x86/Kconfig
++++ b/drivers/platform/x86/Kconfig
+@@ -21,6 +21,7 @@ config HUAWEI_WMI
+ 	depends on ACPI_BATTERY
+ 	depends on ACPI_EC
+ 	depends on ACPI_WMI
++	depends on HWMON || HWMON = n
+ 	depends on INPUT
+ 	select INPUT_SPARSEKMAP
+ 	select LEDS_CLASS
 diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
-index b41e09a..e182a4c 100644
+index 48db6e19b..20a3b8d1e 100644
 --- a/drivers/platform/x86/huawei-wmi.c
 +++ b/drivers/platform/x86/huawei-wmi.c
 @@ -10,6 +10,7 @@
- #include <linux/cleanup.h>
  #include <linux/debugfs.h>
+ #include <linux/delay.h>
  #include <linux/dmi.h>
 +#include <linux/hwmon.h>
  #include <linux/input.h>
  #include <linux/input/sparse-keymap.h>
  #include <linux/leds.h>
-@@ -39,6 +40,7 @@ enum {
+@@ -38,6 +39,7 @@ enum {
  	BATTERY_THRESH_SET		= 0x00001003, /* \SBTT */
  	FN_LOCK_GET			= 0x00000604, /* \GFRS */
  	FN_LOCK_SET			= 0x00000704, /* \SFRS */
@@ -38,8 +51,8 @@ index b41e09a..e182a4c 100644
  	MICMUTE_LED_SET			= 0x00000b04, /* \SMLS */
  	KBDLIGHT_TIMEOUT_SET		= 0x00001106, /* \SKBT */
  	KBDLIGHT_TIMEOUT_GET		= 0x00001206, /* \GKBT */
-@@ -1140,6 +1142,81 @@ static void huawei_wmi_battery_setup(struct device *dev)
- 	battery_hook_register(&huawei_wmi_battery_hook);
+@@ -1093,6 +1095,88 @@ static void huawei_wmi_input_exit(struct device *dev, const char *guid)
+ 	wmi_remove_notify_handler(guid);
  }
  
 +/* hwmon fan sensors (\GFNS / 0x0802) */
@@ -109,6 +122,9 @@ index b41e09a..e182a4c 100644
 +{
 +	struct device *hwmon;
 +
++	if (!IS_REACHABLE(CONFIG_HWMON))
++		return;
++
 +	if (!acpi_has_method(NULL, "\\GFNS"))
 +		return;
 +
@@ -121,10 +137,10 @@ index b41e09a..e182a4c 100644
 +			 PTR_ERR(hwmon));
 +}
 +
- static int huawei_wmi_probe(struct platform_device *pdev)
- {
- 	const struct wmi_device_id *guid = huawei_wmi_events_id_table;
-@@ -1165,6 +1242,7 @@ static int huawei_wmi_probe(struct platform_device *pdev)
+ /* Huawei driver */
+ 
+ static const struct wmi_device_id huawei_wmi_events_id_table[] = {
+@@ -1127,6 +1211,7 @@ static int huawei_wmi_probe(struct platform_device *pdev)
  		huawei_wmi_leds_setup(&pdev->dev);
  		huawei_wmi_fn_lock_setup(&pdev->dev);
  		huawei_wmi_battery_setup(&pdev->dev);
@@ -134,3 +150,4 @@ index b41e09a..e182a4c 100644
  
 -- 
 2.53.0
+

@@ -21,11 +21,11 @@
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
 4. **`0004-platform-x86-huawei-wmi-add-hwmon-fan-sensors.patch`**
-   - Регистрирует read-only `hwmon` (`huawei_wmi`: `fan1_input`, `fan2_input` через `\GFNS` / `0x0802`) с защитой от torn-чтения (`> 8000` RPM).
+   - Регистрирует read-only `hwmon` (`huawei_wmi`: `fan1_input`, `fan2_input` через `\GFNS` / `0x0802`) с защитой от torn-чтения (`> 8000` RPM), `IS_REACHABLE(CONFIG_HWMON)` и `depends on HWMON || HWMON = n` в `Kconfig`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
 5. **`0005-platform-x86-huawei-wmi-add-platform-profile-support.patch`**
-   - Регистрирует `platform_profile` (`huawei-wmi`: `balanced` / `performance` через `\STUB`, `0x0E04` / `0x0F04`).
+   - Регистрирует `platform_profile` (`huawei-wmi`: `balanced` / `performance` через `\STUB`, `0x0E04` / `0x0F04`) и добавляет `select ACPI_PLATFORM_PROFILE` в `Kconfig`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
 **Что намеренно не включено:**
@@ -37,7 +37,7 @@
 Каталог: `systemd/`
 
 - **`0001-hwdb-silence-dummy-scancode-on-HONOR-MagicBook-Pro-1.patch`**
-  - Глушит фиктивный скан-код `0xf7` на `atkbd` для `svnHONOR:pnDRA-XX:*` (`KEYBOARD_KEY_f7=unknown`).
+  - Глушит фиктивный скан-код `0xf7` на `atkbd` для `svnHONOR:pnDRA-XX:*` (`KEYBOARD_KEY_f7=unknown`); секция `# HONOR` размещена в алфавитном порядке перед `# Huawei`.
 
 ## 3. Отправка (после живой проверки `honor-dra-0.6` на железе)
 

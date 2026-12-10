@@ -1,6 +1,6 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 1603a2b91c4436b6b7b7b754c555851f3591360f Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
-Date: Thu, 10 Dec 2026 09:12:00 +0300
+Date: Thu, 10 Dec 2026 09:23:02 +0300
 Subject: [PATCH 5/5] platform/x86: huawei-wmi: add platform_profile support
 
 On HONOR MagicBook laptops that expose ACPI \STUB and support HWMI
@@ -15,22 +15,35 @@ Tested on HONOR MagicBook Pro 16 DRA-XX.
 
 Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
 ---
- drivers/platform/x86/huawei-wmi.c | 75 +++++++++++++++++++++++++++++++
- 1 file changed, 75 insertions(+)
+ drivers/platform/x86/Kconfig      |  1 +
+ drivers/platform/x86/huawei-wmi.c | 83 +++++++++++++++++++++++++++++++
+ 2 files changed, 84 insertions(+)
 
+diff --git a/drivers/platform/x86/Kconfig b/drivers/platform/x86/Kconfig
+index 4e563c4be..b961d3f99 100644
+--- a/drivers/platform/x86/Kconfig
++++ b/drivers/platform/x86/Kconfig
+@@ -26,6 +26,7 @@ config HUAWEI_WMI
+ 	select INPUT_SPARSEKMAP
+ 	select LEDS_CLASS
+ 	select NEW_LEDS
++	select ACPI_PLATFORM_PROFILE
+ 	help
+ 	  This driver provides support for Huawei WMI hotkeys, battery charge
+ 	  control, fn-lock, mic-mute LED, and other extra features.
 diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
-index e182a4c..f49c812 100644
+index 20a3b8d1e..3ac1e1233 100644
 --- a/drivers/platform/x86/huawei-wmi.c
 +++ b/drivers/platform/x86/huawei-wmi.c
-@@ -16,6 +16,7 @@
- #include <linux/leds.h>
+@@ -17,6 +17,7 @@
  #include <linux/module.h>
  #include <linux/mutex.h>
  #include <linux/platform_device.h>
 +#include <linux/platform_profile.h>
  #include <linux/power_supply.h>
  #include <linux/sysfs.h>
-@@ -42,6 +43,8 @@ enum {
+ #include <linux/wmi.h>
+@@ -41,6 +42,8 @@ enum {
  	FN_LOCK_SET			= 0x00000704, /* \SFRS */
  	FAN_SPEED_GET			= 0x00000802, /* \GFNS */
  	MICMUTE_LED_SET			= 0x00000b04, /* \SMLS */
@@ -39,7 +52,7 @@ index e182a4c..f49c812 100644
  	KBDLIGHT_TIMEOUT_SET		= 0x00001106, /* \SKBT */
  	KBDLIGHT_TIMEOUT_GET		= 0x00001206, /* \GKBT */
  	KBDLIGHT_MODE_GET		= 0x00001306, /* \GKBM */
-@@ -1220,6 +1223,77 @@ static void huawei_wmi_hwmon_setup(struct device *dev)
+@@ -1177,6 +1180,85 @@ static void huawei_wmi_hwmon_setup(struct device *dev)
  			 PTR_ERR(hwmon));
  }
  
@@ -122,10 +135,10 @@ index e182a4c..f49c812 100644
 +			 PTR_ERR(pp));
 +}
 +
- static int huawei_wmi_probe(struct platform_device *pdev)
- {
- 	const struct wmi_device_id *guid = huawei_wmi_events_id_table;
-@@ -1243,6 +1317,7 @@ static int huawei_wmi_probe(struct platform_device *pdev)
+ /* Huawei driver */
+ 
+ static const struct wmi_device_id huawei_wmi_events_id_table[] = {
+@@ -1212,6 +1294,7 @@ static int huawei_wmi_probe(struct platform_device *pdev)
  		huawei_wmi_fn_lock_setup(&pdev->dev);
  		huawei_wmi_battery_setup(&pdev->dev);
  		huawei_wmi_hwmon_setup(&pdev->dev);
@@ -135,3 +148,4 @@ index e182a4c..f49c812 100644
  
 -- 
 2.53.0
+

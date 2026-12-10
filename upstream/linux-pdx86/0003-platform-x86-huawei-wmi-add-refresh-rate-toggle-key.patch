@@ -1,6 +1,6 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From ca1f6158a112ae199d8f4ec018238db7eebd6fae Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
-Date: Thu, 10 Dec 2026 09:10:00 +0300
+Date: Thu, 10 Dec 2026 09:20:41 +0300
 Subject: [PATCH 3/5] platform/x86: huawei-wmi: add refresh rate toggle key
 
 On the HONOR MagicBook Pro 16 (2024, DRA-XX) pressing Fn+R emits
@@ -17,7 +17,7 @@ Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
  1 file changed, 1 insertion(+)
 
 diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
-index 6671bdc..b41e09a 100644
+index 059d808e2..48db6e19b 100644
 --- a/drivers/platform/x86/huawei-wmi.c
 +++ b/drivers/platform/x86/huawei-wmi.c
 @@ -100,6 +100,7 @@ static const struct key_entry huawei_wmi_keymap[] = {
@@ -30,3 +30,4 @@ index 6671bdc..b41e09a 100644
  	{ KE_IGNORE, 0x2b2, { KEY_KBDILLUMTOGGLE } },
 -- 
 2.53.0
+

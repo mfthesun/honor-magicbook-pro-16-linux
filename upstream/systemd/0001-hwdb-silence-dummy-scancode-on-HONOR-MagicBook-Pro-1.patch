@@ -1,6 +1,6 @@
-From ead537071a56a5770ea0a8c4c1133efe05b7f628 Mon Sep 17 00:00:00 2001
+From 38703e5181699fb52365d7300aa118984ed0447c Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
-Date: Tue, 8 Dec 2026 10:14:08 +0300
+Date: Thu, 10 Dec 2026 09:19:22 +0300
 Subject: [PATCH] hwdb: silence dummy scancode on HONOR MagicBook Pro 16 (2024)
 
 The embedded controller of the HONOR MagicBook Pro 16 (DRA-XX) emits
@@ -14,25 +14,25 @@ Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
  1 file changed, 9 insertions(+)
 
 diff --git a/hwdb.d/60-keyboard.hwdb b/hwdb.d/60-keyboard.hwdb
-index 85d3c51..322c131 100644
+index 9c39e67..8661ce3 100644
 --- a/hwdb.d/60-keyboard.hwdb
 +++ b/hwdb.d/60-keyboard.hwdb
-@@ -1012,6 +1012,15 @@ evdev:atkbd:dmi:bvn*:bvr*:svnHUAWEI*:pnMRGFG-XX:*
- evdev:name:Huawei WMI hotkeys:dmi:bvn*:bvr*:bd*:svnHUAWEI*:pnMRGFG-XX:*
-  KEYBOARD_KEY_284=reserved                              # Mute, also emitted by the AT keyboard, ignore
+@@ -990,6 +990,15 @@ evdev:input:b0005v03F0p854Ae044C*
+  KEYBOARD_KEY_700fd=macro4
+  KEYBOARD_KEY_700fe=macro5
  
-+###########################################################
++##########################################################
 +# HONOR
-+###########################################################
++##########################################################
 +
 +# MagicBook Pro 16 (2024): the EC sends a dummy scancode 0xf7 together with
 +# every hotkey that is reported through WMI (huawei-wmi)
 +evdev:atkbd:dmi:bvn*:bvr*:bd*:svnHONOR:pnDRA-XX:*
 + KEYBOARD_KEY_f7=unknown
 +
- ###########################################################
- # Infinix
- ###########################################################
+ ##########################################################
+ # Huawei
+ ##########################################################
 -- 
 2.53.0
 

@@ -1,7 +1,7 @@
-From 6fcc51af28b60e2c80b7c46788cfcca1e059fe32 Mon Sep 17 00:00:00 2001
+From d2bee0ecf0d83407dc4a39d737418f898d2efbc0 Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
 Date: Tue, 8 Dec 2026 10:14:07 +0300
-Subject: [PATCH 2/2] platform/x86: huawei-wmi: add keyboard backlight LED and
+Subject: [PATCH 2/5] platform/x86: huawei-wmi: add keyboard backlight LED and
  timeout
 
 HONOR MagicBook laptops such as the MagicBook Pro 16 (2024, DRA-XX)
@@ -26,7 +26,7 @@ Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
 
 diff --git a/Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi b/Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi
 new file mode 100644
-index 0000000..f431d63
+index 000000000..f431d6352
 --- /dev/null
 +++ b/Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi
 @@ -0,0 +1,8 @@
@@ -39,7 +39,7 @@ index 0000000..f431d63
 +		(0..65535). Writing 0 disables automatic turn-off. Exposed
 +		only when the ACPI \GKBT and \SKBT methods are present.
 diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
-index 6671bdc..059d808 100644
+index 6671bdca1..059d808e2 100644
 --- a/drivers/platform/x86/huawei-wmi.c
 +++ b/drivers/platform/x86/huawei-wmi.c
 @@ -39,6 +39,10 @@ enum {
