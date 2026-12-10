@@ -7,9 +7,9 @@
 | Компонент | Решение | Репозиторий / статус |
 |---|---|---|
 | **WMI, подсветка клавиатуры, ALS, вентиляторы, профили, `Fn+R`, камера `F8`** | `honor-dra-0.6` (`huawei-wmi-dra` DKMS + `honor-dra-helper`) + расширение GNOME Quick Settings (`magicbook-kbd@mfthesun`) | В этом репозитории (`honor-dra-0.6/`, `gnome-extension/`) |
-| **Upstream-патчи (`huawei-wmi` + `systemd hwdb`)** | `platform/x86: huawei-wmi` (тачпад `0x283`/`0x2a3`, LED `0/1/2`, `stop_timeout`) + `atkbd 0xf7` | В этом репозитории (`upstream/`) |
+| **Upstream-патчи (`huawei-wmi` + `systemd hwdb`)** | `platform/x86: huawei-wmi` `[PATCH 0/5]` (тачпад `0x283`/`0x2a3`, LED + `stop_timeout`, `Fn+R`, `hwmon`, `platform_profile` + `Fn+P`) + `atkbd 0xf7` | Отправлено в `pdx86/for-next` · [`systemd` PR #45365](https://github.com/systemd/systemd/pull/45365) |
 | **Сканер отпечатков `10a5:a921`** | Открытый драйвер `fpca921` + pure-C `SIGFM` (без проприетарных блобов) | [`libfprint` MR !717](https://gitlab.freedesktop.org/libfprint/libfprint/-/merge_requests/717) · [`mfthesun/fpc-a921`](https://github.com/mfthesun/fpc-a921) |
-| **Звук (6 динамиков + гарнитура + DSP)** | ALC295/ALC269 DKMS + EasyEffects 8.3.3 (реконструкция Histen/Awinic) | [`mfthesun/magicbook-linux-audio`](https://github.com/mfthesun/magicbook-linux-audio) |
+| **Звук (6 динамиков + гарнитура + DSP)** | Realtek ALC256 (1ee7:204e) DKMS + EasyEffects 8.3.3 (реконструкция Histen/Awinic) + автопереключение Mic2 | [`mfthesun/magicbook-linux-audio`](https://github.com/mfthesun/magicbook-linux-audio) |
 | **Раскладки клавиатуры (`RU` / `EN`)** | Точное соответствие гравировке (Linux XKB + Windows DLL/KLC) | [`mfthesun/magicbook-keyboard-layouts`](https://github.com/mfthesun/magicbook-keyboard-layouts) |
 | **Дисплей (Tianma `TL160MDMP01`)** | Калибровочный ICC-профиль через `colord` | Подключается штатно |
 | **GPU / Media / NPU (Meteor Lake)** | `i915` (`GuC` + `HuC`), `intel_vpu`, Vulkan + VA-API | Для VA-API: `intel-media-va-driver-non-free` |
@@ -35,7 +35,7 @@
 # 1. WMI-драйвер подсветки, ALS, вентиляторов, профилей питания, Fn+R, F8 и udev-права для меню GNOME
 sudo bash honor-dra-0.6/install.sh
 
-# 2. Расширение GNOME Quick Settings («Клавиатура» + «MagicBook»: подсветка/ALS, таймер, герцовка, защита батареи, вентиляторы)
+# 2. Расширение GNOME Quick Settings («Клавиатура» + «Ноутбук»: подсветка/ALS, таймер, герцовка, защита батареи, вентиляторы)
 bash gnome-extension/install.sh
 
 # 3. Аппаратное декодирование видео Intel Arc (AV1 / HEVC / VP9 / H.264)
@@ -51,3 +51,7 @@ cat /sys/class/leds/platform::kbd_backlight/stop_timeout               # тек�
 echo 30 | sudo tee /sys/class/leds/platform::kbd_backlight/stop_timeout  # автовыключение через 30 с
 echo 0  | sudo tee /sys/class/leds/platform::kbd_backlight/stop_timeout  # не выключать
 ```
+
+## Лицензия
+
+`GPL-2.0-only` — см. [LICENSE](LICENSE).
