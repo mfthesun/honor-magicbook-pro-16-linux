@@ -15,11 +15,11 @@ const MAX_BRIGHTNESS_PATH = `${LED_DIR}/max_brightness`;
 const HW_CHANGED_PATH = `${LED_DIR}/brightness_hw_changed`;
 const AUTO_MODE_PATH = `${LED_DIR}/auto_mode`;
 const STOP_TIMEOUT_PATH = `${LED_DIR}/stop_timeout`;
+const CHARGE_THRESH_PATH = '/sys/devices/platform/huawei-wmi/charge_control_thresholds';
 
 const IS_RU = GLib.get_language_names().some(l => l.startsWith('ru'));
 const STR = IS_RU ? {
     title: 'Клавиатура',
-    modeHeader: 'Подсветка',
     auto: 'Авто (датчик света)',
     autoShort: 'Авто',
     low: 'Слабая',
@@ -33,11 +33,24 @@ const STR = IS_RU ? {
     min: m => `${m} мин`,
     minLong: m => m === 1 ? '1 минута' : `${m} минут`,
     osdAuto: 'Подсветка: Авто',
-    permTitle: 'Нет прав на запись подсветки',
-    permBody: 'Установите udev-правило: sudo bash honor-dra-0.6/install.sh',
+    magicbookTitle: 'MagicBook',
+    rateHeader: 'Частота экрана',
+    hz: r => `${r} Гц`,
+    osdRate: r => `Экран: ${r} Гц`,
+    batteryHeader: 'Защита батареи',
+    batHome: 'Дом (40–70%)',
+    batHomeShort: '40–70%',
+    batOffice: 'Офис (70–90%)',
+    batOfficeShort: '70–90%',
+    batTravel: 'Поездка (95–100%)',
+    batTravelShort: '95–100%',
+    batFull: 'Без ограничений (100%)',
+    batFullShort: '100%',
+    fans: (f1, f2) => `Вентиляторы: ${f1} / ${f2} об/мин`,
+    permTitle: 'Нет прав на запись sysfs',
+    permBody: 'Обновите udev-правило: sudo bash honor-dra-0.6/install.sh',
 } : {
     title: 'Keyboard',
-    modeHeader: 'Backlight',
     auto: 'Auto (light sensor)',
     autoShort: 'Auto',
     low: 'Low',
@@ -51,8 +64,22 @@ const STR = IS_RU ? {
     min: m => `${m} min`,
     minLong: m => m === 1 ? '1 minute' : `${m} minutes`,
     osdAuto: 'Backlight: Auto',
-    permTitle: 'Permission denied for keyboard sysfs',
-    permBody: 'Install the udev rule: sudo bash honor-dra-0.6/install.sh',
+    magicbookTitle: 'MagicBook',
+    rateHeader: 'Refresh rate',
+    hz: r => `${r} Hz`,
+    osdRate: r => `Display: ${r} Hz`,
+    batteryHeader: 'Battery protection',
+    batHome: 'Home (40–70%)',
+    batHomeShort: '40–70%',
+    batOffice: 'Office (70–90%)',
+    batOfficeShort: '70–90%',
+    batTravel: 'Travel (95–100%)',
+    batTravelShort: '95–100%',
+    batFull: 'Full charge (100%)',
+    batFullShort: '100%',
+    fans: (f1, f2) => `Fans: ${f1} / ${f2} RPM`,
+    permTitle: 'Permission denied for MagicBook sysfs',
+    permBody: 'Update the udev rule: sudo bash honor-dra-0.6/install.sh',
 };
 
 const TIMEOUT_OPTIONS = [
@@ -63,24 +90,108 @@ const TIMEOUT_OPTIONS = [
     {seconds: 0, short: STR.never, label: STR.never},
 ];
 
+const BATTERY_PRESETS = [
+    {start: 40, end: 70, label: STR.batHome, short: STR.batHomeShort},
+    {start: 70, end: 90, label: STR.batOffice, short: STR.batOfficeShort},
+    {start: 95, end: 100, label: STR.batTravel, short: STR.batTravelShort},
+    {start: 0, end: 100, label: STR.batFull, short: STR.batFullShort},
+];
+
+// Matches Windows osdservice.exe 3-ladder hysteresis table: [minLux, maxLux, levelIdx] (2=high, 1=low, 0=off)
+const ALS_LADDERS = [
+    [0.0, 110.0, 2],
+    [90.0, 260.0, 1],
+    [240.0, Infinity, 0],
+];
+
 function fileExists(path) {
     return GLib.file_test(path, GLib.FileTest.EXISTS);
 }
 
-function readInt(path, fallback = null) {
+function readText(path, fallback = null) {
     try {
         const [, bytes] = GLib.file_get_contents(path);
-        const val = parseInt(new TextDecoder().decode(bytes).trim(), 10);
-        return Number.isNaN(val) ? fallback : val;
+        return new TextDecoder().decode(bytes).trim();
     } catch {
         return fallback;
     }
+}
+
+function readInt(path, fallback = null) {
+    const text = readText(path, null);
+    if (text === null)
+        return fallback;
+    const val = parseInt(text, 10);
+    return Number.isNaN(val) ? fallback : val;
+}
+
+function readFloat(path, fallback = null) {
+    const text = readText(path, null);
+    if (text === null)
+        return fallback;
+    const val = parseFloat(text);
+    return Number.isNaN(val) ? fallback : val;
 }
 
 function writeValue(path, value) {
     const file = Gio.File.new_for_path(path);
     const data = new TextEncoder().encode(`${value}\n`);
     file.replace_contents(data, null, false, Gio.FileCreateFlags.NONE, null);
+}
+
+function showOsd(iconName, label) {
+    try {
+        const icon = Gio.ThemedIcon.new(iconName);
+        if (typeof Main.osdWindowManager.showAll === 'function')
+            Main.osdWindowManager.showAll(icon, label);
+        else
+            Main.osdWindowManager.show(-1, icon, label);
+    } catch {
+        // Ignore OSD errors on unsupported shell versions
+    }
+}
+
+function listSubdirs(dirPath) {
+    const dirs = [];
+    try {
+        const dir = Gio.File.new_for_path(dirPath);
+        const iter = dir.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        let info;
+        while ((info = iter.next_file(null)) !== null)
+            dirs.push(`${dirPath}/${info.get_name()}`);
+    } catch {
+        // Directory not present
+    }
+    return dirs;
+}
+
+function findAlsSensor() {
+    for (const devDir of listSubdirs('/sys/bus/iio/devices')) {
+        const name = readText(`${devDir}/name`, '');
+        if (name && name.toLowerCase().includes('als')) {
+            const rawPath = `${devDir}/in_illuminance_raw`;
+            if (fileExists(rawPath)) {
+                return {
+                    rawPath,
+                    scale: readFloat(`${devDir}/in_illuminance_scale`, 1.0),
+                    offset: readFloat(`${devDir}/in_illuminance_offset`, 0.0),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+function findHwmonFans() {
+    for (const hwDir of listSubdirs('/sys/class/hwmon')) {
+        if (readText(`${hwDir}/name`, '') === 'huawei_wmi') {
+            const fan1Path = `${hwDir}/fan1_input`;
+            const fan2Path = `${hwDir}/fan2_input`;
+            if (fileExists(fan1Path) && fileExists(fan2Path))
+                return {fan1Path, fan2Path};
+        }
+    }
+    return null;
 }
 
 const MagicBookKbdToggle = GObject.registerClass(
@@ -94,6 +205,10 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
 
         this._lastActiveMode = 'auto';
         this._wasAutoOn = false;
+        this._userspaceAuto = false;
+        this._alsSensor = findAlsSensor();
+        this._alsLadder = 0;
+        this._alsTimerId = 0;
         this._permNotified = false;
         this._syncing = false;
         this._hwMonitor = null;
@@ -137,7 +252,8 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
             if (this.checked) {
                 this._setMode('off');
             } else {
-                const target = (this._lastActiveMode === 'auto' && !fileExists(AUTO_MODE_PATH))
+                const canAuto = fileExists(AUTO_MODE_PATH) || this._alsSensor !== null;
+                const target = (this._lastActiveMode === 'auto' && !canAuto)
                     ? 'low' : this._lastActiveMode;
                 this._setMode(target);
             }
@@ -165,24 +281,12 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         }
     }
 
-    _showOsd(iconName, label) {
-        try {
-            const icon = Gio.ThemedIcon.new(iconName);
-            if (typeof Main.osdWindowManager.showAll === 'function')
-                Main.osdWindowManager.showAll(icon, label);
-            else
-                Main.osdWindowManager.show(-1, icon, label);
-        } catch {
-            // Ignore OSD errors on unsupported shell versions
-        }
-    }
-
     _writeSafe(path, value) {
         try {
             writeValue(path, value);
             this._sync();
             return true;
-        } catch (e) {
+        } catch {
             if (!this._permNotified) {
                 this._permNotified = true;
                 Main.notify(STR.permTitle, STR.permBody);
@@ -192,19 +296,75 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         }
     }
 
+    _stopUserspaceAuto() {
+        this._userspaceAuto = false;
+        if (this._alsTimerId) {
+            GLib.source_remove(this._alsTimerId);
+            this._alsTimerId = 0;
+        }
+    }
+
+    _tickUserspaceAuto() {
+        if (!this._userspaceAuto || !this._alsSensor || fileExists(AUTO_MODE_PATH)) {
+            this._alsTimerId = 0;
+            return GLib.SOURCE_REMOVE;
+        }
+        const raw = readFloat(this._alsSensor.rawPath, null);
+        if (raw === null)
+            return GLib.SOURCE_CONTINUE;
+
+        const lux = (raw + this._alsSensor.offset) * this._alsSensor.scale;
+        const [lo, hi] = ALS_LADDERS[this._alsLadder];
+        if (lux < lo || lux > hi) {
+            for (let i = 0; i < ALS_LADDERS.length; i++) {
+                if (lux >= ALS_LADDERS[i][0] && lux <= ALS_LADDERS[i][1]) {
+                    this._alsLadder = i;
+                    break;
+                }
+            }
+        }
+        const levelIdx = ALS_LADDERS[this._alsLadder][2];
+        const maxB = readInt(MAX_BRIGHTNESS_PATH, 2);
+        const lowB = maxB >= 10 ? 4 : 1;
+        const targetB = levelIdx === 2 ? maxB : (levelIdx === 1 ? lowB : 0);
+        if (readInt(BRIGHTNESS_PATH, -1) !== targetB)
+            this._writeSafe(BRIGHTNESS_PATH, targetB);
+        return GLib.SOURCE_CONTINUE;
+    }
+
+    _startUserspaceAuto() {
+        this._stopUserspaceAuto();
+        if (!this._alsSensor)
+            return;
+        this._userspaceAuto = true;
+        this._alsLadder = 0;
+        this._tickUserspaceAuto();
+        this._alsTimerId = GLib.timeout_add_seconds(
+            GLib.PRIORITY_DEFAULT, 5, () => this._tickUserspaceAuto());
+    }
+
     _setMode(mode) {
         const maxB = readInt(MAX_BRIGHTNESS_PATH, 2);
         const lowB = maxB >= 10 ? 4 : 1;
         if (mode === 'auto') {
             this._lastActiveMode = 'auto';
-            this._writeSafe(AUTO_MODE_PATH, 1);
+            if (fileExists(AUTO_MODE_PATH)) {
+                this._stopUserspaceAuto();
+                this._writeSafe(AUTO_MODE_PATH, 1);
+            } else {
+                this._startUserspaceAuto();
+                this._sync();
+            }
         } else if (mode === 'low') {
+            this._stopUserspaceAuto();
             this._lastActiveMode = 'low';
             this._writeSafe(BRIGHTNESS_PATH, lowB);
         } else if (mode === 'high') {
+            this._stopUserspaceAuto();
             this._lastActiveMode = 'high';
             this._writeSafe(BRIGHTNESS_PATH, maxB);
         } else {
+            this._stopUserspaceAuto();
             this._writeSafe(BRIGHTNESS_PATH, 0);
         }
     }
@@ -223,16 +383,19 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
     _sync(fromHwEvent = false) {
         this._syncing = true;
         try {
-            const hasAuto = fileExists(AUTO_MODE_PATH);
+            const hasHwAuto = fileExists(AUTO_MODE_PATH);
+            const hasAuto = hasHwAuto || this._alsSensor !== null;
             const hasTimeout = fileExists(STOP_TIMEOUT_PATH);
 
             this._autoItem.visible = hasAuto;
             this._timerSeparator.visible = hasTimeout;
             this._timerSection.actor.visible = hasTimeout;
 
-            const autoOn = hasAuto && readInt(AUTO_MODE_PATH, 0) === 1;
+            const autoOn = hasHwAuto
+                ? readInt(AUTO_MODE_PATH, 0) === 1
+                : this._userspaceAuto;
             if (fromHwEvent && autoOn && !this._wasAutoOn)
-                this._showOsd('keyboard-brightness-symbolic', STR.osdAuto);
+                showOsd('keyboard-brightness-symbolic', STR.osdAuto);
             this._wasAutoOn = autoOn;
             const maxB = readInt(MAX_BRIGHTNESS_PATH, 2);
             const curB = readInt(BRIGHTNESS_PATH, 0);
@@ -279,6 +442,7 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
     }
 
     destroy() {
+        this._stopUserspaceAuto();
         if (this._hwMonitor) {
             this._hwMonitor.cancel();
             this._hwMonitor = null;
@@ -287,12 +451,304 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
     }
 });
 
+const MagicBookControlToggle = GObject.registerClass(
+class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
+    _init() {
+        super._init({
+            title: STR.magicbookTitle,
+            iconName: 'computer-symbolic',
+            toggleMode: false,
+        });
+
+        this._permNotified = false;
+        this._rateText = '';
+        this._batText = '';
+        this._fanTimerId = 0;
+        this._hwmonFans = findHwmonFans();
+
+        this.menu.setHeader('computer-symbolic', STR.magicbookTitle, '');
+
+        // Section 1: Display refresh rate
+        this._rateSeparator = new PopupMenu.PopupSeparatorMenuItem(STR.rateHeader);
+        this._rateSection = new PopupMenu.PopupMenuSection();
+        this.menu.addMenuItem(this._rateSeparator);
+        this.menu.addMenuItem(this._rateSection);
+
+        // Section 2: Battery protection presets (HONOR PC Manager)
+        this._batSeparator = new PopupMenu.PopupSeparatorMenuItem(STR.batteryHeader);
+        this._batSection = new PopupMenu.PopupMenuSection();
+        this._batItems = BATTERY_PRESETS.map(preset => {
+            const item = new PopupMenu.PopupMenuItem(preset.label);
+            item.connect('activate', () => this._setBatteryPreset(preset));
+            this._batSection.addMenuItem(item);
+            return {preset, item};
+        });
+        this.menu.addMenuItem(this._batSeparator);
+        this.menu.addMenuItem(this._batSection);
+
+        // Section 3: Fan speeds (read-only, refreshed only while menu is open)
+        this._fanSeparator = new PopupMenu.PopupSeparatorMenuItem();
+        this._fanItem = new PopupMenu.PopupMenuItem('', {reactive: false});
+        this.menu.addMenuItem(this._fanSeparator);
+        this.menu.addMenuItem(this._fanItem);
+
+        this.connect('clicked', () => this.menu.open());
+
+        this.menu.connect('open-state-changed', (_menu, isOpen) => {
+            if (isOpen) {
+                this._syncBattery();
+                this._syncDisplay();
+                this._syncFans();
+                this._startFanTimer();
+            } else {
+                this._stopFanTimer();
+            }
+        });
+
+        this._syncBattery();
+        this._syncDisplay();
+        this._syncFans();
+    }
+
+    _updateSubtitle() {
+        const parts = [];
+        if (this._rateText)
+            parts.push(this._rateText);
+        if (this._batText)
+            parts.push(this._batText);
+        const subtitle = parts.join(' · ');
+        this.subtitle = subtitle;
+        this.menu.setHeader('computer-symbolic', STR.magicbookTitle, subtitle);
+    }
+
+    _syncBattery() {
+        const hasBat = fileExists(CHARGE_THRESH_PATH);
+        this._batSeparator.visible = hasBat;
+        this._batSection.actor.visible = hasBat;
+        if (!hasBat) {
+            this._batText = '';
+            this._updateSubtitle();
+            return;
+        }
+        const raw = readText(CHARGE_THRESH_PATH, '');
+        const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
+        const start = parts[0];
+        const end = parts[1];
+        let matched = null;
+        for (const {preset, item} of this._batItems) {
+            const isMatch = start === preset.start && end === preset.end;
+            item.setOrnament(isMatch ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+            if (isMatch)
+                matched = preset;
+        }
+        if (matched)
+            this._batText = matched.short;
+        else if (!Number.isNaN(start) && !Number.isNaN(end))
+            this._batText = end >= 100 && start === 0 ? '100%' : `${start}–${end}%`;
+        else
+            this._batText = '';
+        this._updateSubtitle();
+    }
+
+    _setBatteryPreset(preset) {
+        try {
+            writeValue(CHARGE_THRESH_PATH, `${preset.start} ${preset.end}`);
+        } catch {
+            if (!this._permNotified) {
+                this._permNotified = true;
+                Main.notify(STR.permTitle, STR.permBody);
+            }
+        }
+        this._syncBattery();
+    }
+
+    _syncDisplay() {
+        Gio.DBus.session.call(
+            'org.gnome.Mutter.DisplayConfig',
+            '/org/gnome/Mutter/DisplayConfig',
+            'org.gnome.Mutter.DisplayConfig',
+            'GetCurrentState',
+            null,
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (_conn, res) => {
+                try {
+                    const reply = Gio.DBus.session.call_finish(res);
+                    const [serial, monitors, logicalMonitors] = reply.deepUnpack();
+                    this._populateDisplayMenu(serial, monitors, logicalMonitors);
+                } catch {
+                    this._rateSeparator.visible = false;
+                    this._rateSection.actor.visible = false;
+                }
+            }
+        );
+    }
+
+    _populateDisplayMenu(serial, monitors, logicalMonitors) {
+        if (!monitors || monitors.length === 0) {
+            this._rateSeparator.visible = false;
+            this._rateSection.actor.visible = false;
+            return;
+        }
+
+        const currentModes = new Map();
+        let targetMon = null;
+        for (const mon of monitors) {
+            const conn = mon[0][0];
+            for (const m of mon[1]) {
+                if (m[6]?.['is-current']?.deepUnpack?.() === true || m[6]?.['is-current'] === true) {
+                    currentModes.set(conn, m[0]);
+                    break;
+                }
+            }
+            if (!targetMon || (conn.startsWith('eDP') && !targetMon[0][0].startsWith('eDP')))
+                targetMon = mon;
+        }
+
+        const targetConn = targetMon[0][0];
+        const isCurrent = m => m[6]?.['is-current']?.deepUnpack?.() === true || m[6]?.['is-current'] === true;
+        const getVrr = m => (m[6]?.['refresh-rate-mode']?.deepUnpack?.() ?? m[6]?.['refresh-rate-mode']) === 'variable';
+
+        const curMode = targetMon[1].find(isCurrent);
+        if (!curMode) {
+            this._rateSeparator.visible = false;
+            this._rateSection.actor.visible = false;
+            return;
+        }
+
+        const [curId, curW, curH, curRate] = curMode;
+        const wantVrr = getVrr(curMode);
+
+        const collect = matchVrr => {
+            const byHz = new Map();
+            for (const m of targetMon[1]) {
+                const [mId, w, h, rate] = m;
+                if (w !== curW || h !== curH)
+                    continue;
+                if (matchVrr !== null && getVrr(m) !== matchVrr)
+                    continue;
+                const hz = Math.round(rate);
+                if (!byHz.has(hz) || mId === curId)
+                    byHz.set(hz, {id: mId, hz, rate});
+            }
+            return [...byHz.values()].sort((a, b) => a.rate - b.rate);
+        };
+
+        let candidates = collect(wantVrr);
+        if (candidates.length < 2)
+            candidates = collect(null);
+
+        this._rateSection.removeAll();
+        const showRates = candidates.length >= 2;
+        this._rateSeparator.visible = showRates;
+        this._rateSection.actor.visible = showRates;
+
+        this._rateText = STR.hz(Math.round(curRate));
+        this._updateSubtitle();
+
+        if (!showRates)
+            return;
+
+        for (const cand of candidates) {
+            const item = new PopupMenu.PopupMenuItem(STR.hz(cand.hz));
+            item.setOrnament(cand.id === curId ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+            item.connect('activate', () => {
+                this._applyRefreshRate(serial, logicalMonitors, currentModes, targetConn, cand);
+            });
+            this._rateSection.addMenuItem(item);
+        }
+    }
+
+    _applyRefreshRate(serial, logicalMonitors, currentModes, targetConn, cand) {
+        const newLm = [];
+        for (const [x, y, scale, transform, primary, monList] of logicalMonitors) {
+            const entries = [];
+            for (const [conn] of monList) {
+                const mid = conn === targetConn ? cand.id : currentModes.get(conn);
+                if (mid)
+                    entries.push([conn, mid, {}]);
+            }
+            newLm.push([x, y, scale, transform, primary, entries]);
+        }
+
+        const params = new GLib.Variant(
+            '(uua(iiduba(ssa{sv}))a{sv})',
+            [serial, 1, newLm, {}]
+        );
+
+        Gio.DBus.session.call(
+            'org.gnome.Mutter.DisplayConfig',
+            '/org/gnome/Mutter/DisplayConfig',
+            'org.gnome.Mutter.DisplayConfig',
+            'ApplyMonitorsConfig',
+            params,
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (_conn, res) => {
+                try {
+                    Gio.DBus.session.call_finish(res);
+                    showOsd('video-display-symbolic', STR.osdRate(cand.hz));
+                    this._syncDisplay();
+                } catch {
+                    this._syncDisplay();
+                }
+            }
+        );
+    }
+
+    _syncFans() {
+        if (!this._hwmonFans)
+            this._hwmonFans = findHwmonFans();
+        const hasFans = this._hwmonFans !== null;
+        this._fanSeparator.visible = hasFans;
+        this._fanItem.visible = hasFans;
+        if (!hasFans)
+            return;
+        const f1 = readInt(this._hwmonFans.fan1Path, null);
+        const f2 = readInt(this._hwmonFans.fan2Path, null);
+        if (f1 === null || f2 === null) {
+            this._fanSeparator.visible = false;
+            this._fanItem.visible = false;
+            return;
+        }
+        this._fanItem.label.text = STR.fans(f1, f2);
+    }
+
+    _startFanTimer() {
+        this._stopFanTimer();
+        if (!this._hwmonFans)
+            return;
+        this._fanTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+            this._syncFans();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopFanTimer() {
+        if (this._fanTimerId) {
+            GLib.source_remove(this._fanTimerId);
+            this._fanTimerId = 0;
+        }
+    }
+
+    destroy() {
+        this._stopFanTimer();
+        super.destroy();
+    }
+});
+
 const MagicBookIndicator = GObject.registerClass(
 class MagicBookIndicator extends QuickSettings.SystemIndicator {
     _init() {
         super._init();
-        this._toggle = new MagicBookKbdToggle();
-        this.quickSettingsItems.push(this._toggle);
+        this._kbdToggle = new MagicBookKbdToggle();
+        this._controlToggle = new MagicBookControlToggle();
+        this.quickSettingsItems.push(this._kbdToggle);
+        this.quickSettingsItems.push(this._controlToggle);
     }
 
     destroy() {

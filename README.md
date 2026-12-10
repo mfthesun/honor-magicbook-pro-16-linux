@@ -35,7 +35,7 @@
 # 1. WMI-драйвер подсветки, ALS, вентиляторов, профилей питания, Fn+R, F8 и udev-права для меню GNOME
 sudo bash honor-dra-0.6/install.sh
 
-# 2. Расширение GNOME Quick Settings («Клавиатура»: режим подсветки, таймер, Fn-Lock)
+# 2. Расширение GNOME Quick Settings («Клавиатура» + «MagicBook»: подсветка/ALS, таймер, герцовка, защита батареи, вентиляторы)
 bash gnome-extension/install.sh
 
 # 3. Аппаратное декодирование видео Intel Arc (AV1 / HEVC / VP9 / H.264)

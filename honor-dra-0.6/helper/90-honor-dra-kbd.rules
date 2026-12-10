@@ -1,2 +1,2 @@
 ACTION=="add|change", SUBSYSTEM=="leds", KERNEL=="platform::kbd_backlight", RUN+="/bin/sh -c 'chgrp input /sys%p/brightness /sys%p/auto_mode /sys%p/stop_timeout 2>/dev/null; chmod 0664 /sys%p/brightness /sys%p/auto_mode /sys%p/stop_timeout 2>/dev/null'"
-ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="huawei-wmi", RUN+="/bin/sh -c 'chgrp input /sys%p/fn_lock_state 2>/dev/null; chmod 0664 /sys%p/fn_lock_state 2>/dev/null'"
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="huawei-wmi", RUN+="/bin/sh -c 'chgrp input /sys%p/fn_lock_state /sys%p/charge_control_thresholds 2>/dev/null; chmod 0664 /sys%p/fn_lock_state /sys%p/charge_control_thresholds 2>/dev/null'"
