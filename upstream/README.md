@@ -1,6 +1,6 @@
 # Upstream-патчсет для HONOR MagicBook Pro 16 (2024, DRA-XX)
 
-Подготовлено: 2026-12-10 (без отправки в апстрим).
+Отправлено в апстрим: 2026-12-10.
 
 ## 1. Linux kernel (`pdx86/platform-drivers-x86`, ветка `for-next`)
 
@@ -24,8 +24,8 @@
    - Регистрирует read-only `hwmon` (`huawei_wmi`: `fan1_input`, `fan2_input` через `\GFNS` / `0x0802`) с защитой от torn-чтения (`> 8000` RPM), `IS_REACHABLE(CONFIG_HWMON)` и `depends on HWMON || HWMON = n` в `Kconfig`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
-5. **`0005-platform-x86-huawei-wmi-add-platform-profile-support.patch`**
-   - Регистрирует `platform_profile` (`huawei-wmi`: `balanced` / `performance` через `\STUB`, `0x0E04` / `0x0F04`) и добавляет `select ACPI_PLATFORM_PROFILE` в `Kconfig`.
+5. **`0005-platform-x86-huawei-wmi-add-platform_profile-support.patch`**
+   - Регистрирует `platform_profile` (`huawei-wmi`: `balanced` / `performance` через `\STUB`, `0x0E04` / `0x0F04`), обрабатывает `Fn+P` (`0x2a0`/`0x2a1` → `platform_profile_notify`) и добавляет `select ACPI_PLATFORM_PROFILE` в `Kconfig`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
 **Что намеренно не включено:**
@@ -43,7 +43,7 @@
 
 ### Ядро (`pdx86/for-next`, `0000-cover-letter.patch` + `0001–0005`)
 
-Сначала сухая проверка (`--dry-run`), затем реальная отправка через `smtp.vivaldi.net`:
+Серия отправлена через `smtp.vivaldi.net` (`Message-ID: <20261210184549.20798-1-mfthesun@vivaldi.net>`):
 
 ```bash
 git send-email --dry-run \
@@ -54,9 +54,9 @@ git send-email --dry-run \
   --cc="platform-driver-x86@vger.kernel.org" \
   --cc="linux-hwmon@vger.kernel.org" \
   --cc="linux-kernel@vger.kernel.org" \
-  /home/mfthesun/Projects/honor-magicbook-pro-16-linux/upstream/linux-pdx86/000*.patch
+  upstream/linux-pdx86/000*.patch
 ```
 
 ### `systemd` (`hwdb.d/60-keyboard.hwdb`)
 
-Форк + PR в `systemd/systemd` через `gh` (ветка `hwdb-honor-dra-xx`, заголовок: `hwdb: silence dummy scancode on HONOR MagicBook Pro 16 (2024)`).
+Отправлен PR: https://github.com/systemd/systemd/pull/45365 (ветка `hwdb-honor-dra-xx`, заголовок: `hwdb: silence dummy scancode on HONOR MagicBook Pro 16 (2024)`).
