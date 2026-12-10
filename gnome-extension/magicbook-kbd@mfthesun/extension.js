@@ -3,6 +3,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import UPower from 'gi://UPowerGlib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -46,6 +47,9 @@ const STR = IS_RU ? {
     batTravelShort: '95–100%',
     batFull: 'Без ограничений (100%)',
     batFullShort: '100%',
+    topOff: 'Зарядить до 100% один раз',
+    topOffShort: '100% (разово)',
+    osdTopOffDone: 'Лимит батареи восстановлен',
     fans: (f1, f2) => `Вентиляторы: ${f1} / ${f2} об/мин`,
     permTitle: 'Нет прав на запись sysfs',
     permBody: 'Обновите udev-правило: sudo bash honor-dra-0.6/install.sh',
@@ -77,6 +81,9 @@ const STR = IS_RU ? {
     batTravelShort: '95–100%',
     batFull: 'Full charge (100%)',
     batFullShort: '100%',
+    topOff: 'Top off to 100% once',
+    topOffShort: '100% (once)',
+    osdTopOffDone: 'Battery limit restored',
     fans: (f1, f2) => `Fans: ${f1} / ${f2} RPM`,
     permTitle: 'Permission denied for MagicBook sysfs',
     permBody: 'Update the udev rule: sudo bash honor-dra-0.6/install.sh',
@@ -465,6 +472,12 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         this._batText = '';
         this._fanTimerId = 0;
         this._hwmonFans = findHwmonFans();
+        this._toppingOff = false;
+        this._savedThresholds = null;
+        this._syncingBat = false;
+        this._upowerClient = null;
+        this._upowerDev = null;
+        this._upowerSignals = [];
 
         this.menu.setHeader('computer-symbolic', STR.magicbookTitle, '');
 
@@ -483,6 +496,12 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
             this._batSection.addMenuItem(item);
             return {preset, item};
         });
+        this._topOffItem = new PopupMenu.PopupSwitchMenuItem(STR.topOff, false);
+        this._topOffItem.connect('toggled', (_item, state) => {
+            if (!this._syncingBat)
+                this._setTopOff(state);
+        });
+        this._batSection.addMenuItem(this._topOffItem);
         this.menu.addMenuItem(this._batSeparator);
         this.menu.addMenuItem(this._batSection);
 
@@ -522,44 +541,133 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
     }
 
     _syncBattery() {
-        const hasBat = fileExists(CHARGE_THRESH_PATH);
-        this._batSeparator.visible = hasBat;
-        this._batSection.actor.visible = hasBat;
-        if (!hasBat) {
-            this._batText = '';
+        this._syncingBat = true;
+        try {
+            const hasBat = fileExists(CHARGE_THRESH_PATH);
+            this._batSeparator.visible = hasBat;
+            this._batSection.actor.visible = hasBat;
+            this._topOffItem.visible = hasBat;
+            if (!hasBat) {
+                this._batText = '';
+                this._updateSubtitle();
+                return;
+            }
+            const raw = readText(CHARGE_THRESH_PATH, '');
+            const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
+            const start = parts[0];
+            const end = parts[1];
+            let matched = null;
+            for (const {preset, item} of this._batItems) {
+                const isMatch = start === preset.start && end === preset.end;
+                item.setOrnament(isMatch ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
+                if (isMatch)
+                    matched = preset;
+            }
+            this._topOffItem.setToggleState(this._toppingOff);
+            if (this._toppingOff)
+                this._batText = STR.topOffShort;
+            else if (matched)
+                this._batText = matched.short;
+            else if (!Number.isNaN(start) && !Number.isNaN(end))
+                this._batText = end >= 100 && start === 0 ? '100%' : `${start}–${end}%`;
+            else
+                this._batText = '';
             this._updateSubtitle();
-            return;
+        } finally {
+            this._syncingBat = false;
         }
-        const raw = readText(CHARGE_THRESH_PATH, '');
-        const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
-        const start = parts[0];
-        const end = parts[1];
-        let matched = null;
-        for (const {preset, item} of this._batItems) {
-            const isMatch = start === preset.start && end === preset.end;
-            item.setOrnament(isMatch ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
-            if (isMatch)
-                matched = preset;
-        }
-        if (matched)
-            this._batText = matched.short;
-        else if (!Number.isNaN(start) && !Number.isNaN(end))
-            this._batText = end >= 100 && start === 0 ? '100%' : `${start}–${end}%`;
-        else
-            this._batText = '';
-        this._updateSubtitle();
     }
 
-    _setBatteryPreset(preset) {
+    _writeThresholds(start, end) {
         try {
-            writeValue(CHARGE_THRESH_PATH, `${preset.start} ${preset.end}`);
+            writeValue(CHARGE_THRESH_PATH, `${start} ${end}`);
+            return true;
         } catch {
             if (!this._permNotified) {
                 this._permNotified = true;
                 Main.notify(STR.permTitle, STR.permBody);
             }
+            return false;
+        }
+    }
+
+    _setBatteryPreset(preset) {
+        this._stopTopOffWatch();
+        this._toppingOff = false;
+        this._savedThresholds = null;
+        this._writeThresholds(preset.start, preset.end);
+        this._syncBattery();
+    }
+
+    _stopTopOffWatch() {
+        if (this._upowerDev) {
+            for (const id of this._upowerSignals)
+                this._upowerDev.disconnect(id);
+        }
+        this._upowerSignals = [];
+        this._upowerDev = null;
+        this._upowerClient = null;
+    }
+
+    _checkTopOffComplete() {
+        if (!this._toppingOff || !this._upowerDev)
+            return;
+        const pct = this._upowerDev.percentage;
+        const state = this._upowerDev.state;
+        const done = state === UPower.DeviceState.FULLY_CHARGED ||
+            pct >= 99.5 ||
+            state === UPower.DeviceState.DISCHARGING;
+        if (!done)
+            return;
+
+        this._stopTopOffWatch();
+        this._toppingOff = false;
+        if (this._savedThresholds) {
+            const [s, e] = this._savedThresholds;
+            this._savedThresholds = null;
+            if (this._writeThresholds(s, e))
+                showOsd('battery-full-charged-symbolic', STR.osdTopOffDone);
         }
         this._syncBattery();
+    }
+
+    _setTopOff(enable) {
+        if (enable) {
+            const raw = readText(CHARGE_THRESH_PATH, '');
+            const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
+            const start = parts[0];
+            const end = parts[1];
+            if (Number.isNaN(start) || Number.isNaN(end) || (start === 0 && end >= 100)) {
+                this._toppingOff = false;
+                this._syncBattery();
+                return;
+            }
+            this._savedThresholds = [start, end];
+            if (!this._writeThresholds(0, 100)) {
+                this._savedThresholds = null;
+                this._toppingOff = false;
+                this._syncBattery();
+                return;
+            }
+            this._toppingOff = true;
+            this._stopTopOffWatch();
+            this._upowerClient = UPower.Client.new();
+            this._upowerDev = this._upowerClient.get_display_device();
+            this._upowerSignals = [
+                this._upowerDev.connect('notify::percentage', () => this._checkTopOffComplete()),
+                this._upowerDev.connect('notify::state', () => this._checkTopOffComplete()),
+            ];
+            this._syncBattery();
+        } else {
+            this._stopTopOffWatch();
+            this._toppingOff = false;
+            if (this._savedThresholds) {
+                const [s, e] = this._savedThresholds;
+                this._savedThresholds = null;
+                this._writeThresholds(s, e);
+            }
+            this._syncBattery();
+        }
     }
 
     _syncDisplay() {
@@ -737,6 +845,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
 
     destroy() {
         this._stopFanTimer();
+        this._stopTopOffWatch();
         super.destroy();
     }
 });
