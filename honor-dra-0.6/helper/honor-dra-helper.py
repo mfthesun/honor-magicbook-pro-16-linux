@@ -194,7 +194,7 @@ def toggle_camera():
     wr(cam + "/authorized", 0 if on else 1)
     log("camera", "disabled" if on else "enabled")
     notify("Камера выключена" if on else "Камера включена",
-           "camera-disabled-symbolic" if on else "camera-web-symbolic")
+           "camera-disabled-symbolic" if on else "camera-photo-symbolic")
 
 
 def toggle_refresh_rate_session(dry_run=False):
