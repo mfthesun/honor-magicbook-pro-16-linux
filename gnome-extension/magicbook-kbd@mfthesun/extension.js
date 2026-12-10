@@ -22,7 +22,7 @@ const OSD_TRIGGER_PATH = '/run/honor-dra-osd';
 const IS_RU = GLib.get_language_names().some(l => l.startsWith('ru'));
 const STR = IS_RU ? {
     title: 'Клавиатура',
-    auto: 'Авто (датчик света)',
+    auto: 'Авто',
     autoShort: 'Авто',
     low: 'Слабая',
     high: 'Сильная',
@@ -35,7 +35,7 @@ const STR = IS_RU ? {
     min: m => `${m} мин`,
     minLong: m => m === 1 ? '1 минута' : `${m} минут`,
     osdAuto: 'Подсветка: Авто',
-    magicbookTitle: 'MagicBook',
+    magicbookTitle: 'Ноутбук',
     rateHeader: 'Частота экрана',
     hz: r => `${r} Гц`,
     osdRate: r => `Экран: ${r} Гц`,
@@ -51,12 +51,17 @@ const STR = IS_RU ? {
     topOff: 'Зарядить до 100% один раз',
     topOffShort: '100% (разово)',
     osdTopOffDone: 'Лимит батареи восстановлен',
-    fans: (f1, f2) => `Вентиляторы: ${f1} / ${f2} об/мин`,
+    osdPerf: 'Режим: Производительный',
+    osdBal: 'Режим: Сбалансированный',
+    osdSaver: 'Режим: Энергосбережение',
+    fans: (f1, f2) => (f1 === 0 && f2 === 0)
+        ? 'Вентиляторы: выключены'
+        : `Вентиляторы: ${f1} и ${f2} об/мин`,
     permTitle: 'Нет прав на запись sysfs',
     permBody: 'Обновите udev-правило: sudo bash honor-dra-0.6/install.sh',
 } : {
     title: 'Keyboard',
-    auto: 'Auto (light sensor)',
+    auto: 'Auto',
     autoShort: 'Auto',
     low: 'Low',
     high: 'High',
@@ -69,7 +74,7 @@ const STR = IS_RU ? {
     min: m => `${m} min`,
     minLong: m => m === 1 ? '1 minute' : `${m} minutes`,
     osdAuto: 'Backlight: Auto',
-    magicbookTitle: 'MagicBook',
+    magicbookTitle: 'Laptop',
     rateHeader: 'Refresh rate',
     hz: r => `${r} Hz`,
     osdRate: r => `Display: ${r} Hz`,
@@ -85,7 +90,12 @@ const STR = IS_RU ? {
     topOff: 'Top off to 100% once',
     topOffShort: '100% (once)',
     osdTopOffDone: 'Battery limit restored',
-    fans: (f1, f2) => `Fans: ${f1} / ${f2} RPM`,
+    osdPerf: 'Mode: Performance',
+    osdBal: 'Mode: Balanced',
+    osdSaver: 'Mode: Power Saver',
+    fans: (f1, f2) => (f1 === 0 && f2 === 0)
+        ? 'Fans: Off'
+        : `Fans: ${f1} & ${f2} RPM`,
     permTitle: 'Permission denied for MagicBook sysfs',
     permBody: 'Update the udev rule: sudo bash honor-dra-0.6/install.sh',
 };
@@ -830,8 +840,10 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         const f1 = readInt(this._hwmonFans.fan1Path, null);
         const f2 = readInt(this._hwmonFans.fan2Path, null);
         if (f1 === null || f2 === null) {
-            this._fanSeparator.visible = false;
-            this._fanItem.visible = false;
+            if (!this._fanItem.label.text) {
+                this._fanSeparator.visible = false;
+                this._fanItem.visible = false;
+            }
             return;
         }
         this._fanItem.label.text = STR.fans(f1, f2);
@@ -913,9 +925,66 @@ export default class MagicBookKbdExtension extends Extension {
         } catch {
             this._osdMonitor = null;
         }
+
+        this._lastProfile = null;
+        this._ppMonitorId = 0;
+        this._initPowerProfileOsd();
+    }
+
+    _initPowerProfileOsd() {
+        Gio.DBus.system.call(
+            'org.freedesktop.UPower.PowerProfiles',
+            '/org/freedesktop/UPower/PowerProfiles',
+            'org.freedesktop.DBus.Properties',
+            'Get',
+            new GLib.Variant('(ss)', ['org.freedesktop.UPower.PowerProfiles', 'ActiveProfile']),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (_conn, res) => {
+                try {
+                    const reply = Gio.DBus.system.call_finish(res);
+                    const [val] = reply.deepUnpack();
+                    this._lastProfile = val?.deepUnpack?.() ?? val;
+                } catch {
+                    this._lastProfile = null;
+                }
+            }
+        );
+
+        this._ppMonitorId = Gio.DBus.system.signal_subscribe(
+            'org.freedesktop.UPower.PowerProfiles',
+            'org.freedesktop.DBus.Properties',
+            'PropertiesChanged',
+            '/org/freedesktop/UPower/PowerProfiles',
+            null,
+            Gio.DBusSignalFlags.NONE,
+            (_conn, _sender, _path, _iface, _signal, params) => {
+                const [iface, changed] = params.deepUnpack();
+                if (iface !== 'org.freedesktop.UPower.PowerProfiles' || !('ActiveProfile' in changed))
+                    return;
+                const next = changed.ActiveProfile?.deepUnpack?.() ?? changed.ActiveProfile;
+                if (!next || next === this._lastProfile)
+                    return;
+                this._lastProfile = next;
+                const map = {
+                    performance: ['power-profile-performance-symbolic', STR.osdPerf],
+                    balanced: ['power-profile-balanced-symbolic', STR.osdBal],
+                    'power-saver': ['power-profile-power-saver-symbolic', STR.osdSaver],
+                };
+                const osd = map[next];
+                if (osd)
+                    showOsd(osd[0], osd[1]);
+            }
+        );
     }
 
     disable() {
+        if (this._ppMonitorId) {
+            Gio.DBus.system.signal_unsubscribe(this._ppMonitorId);
+            this._ppMonitorId = 0;
+        }
         if (this._osdMonitor) {
             this._osdMonitor.cancel();
             this._osdMonitor = null;
