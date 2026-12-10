@@ -328,6 +328,17 @@ class MagicBookIndicator extends QuickSettings.SystemIndicator {
 
 export default class MagicBookKbdExtension extends Extension {
     enable() {
+        this._hiddenBuiltins = [];
+        const builtinItems = Main.panel.statusArea.quickSettings?._backlight?.quickSettingsItems ?? [];
+        for (const item of builtinItems) {
+            item.visible = false;
+            const id = item.connect('notify::visible', () => {
+                if (item.visible)
+                    item.visible = false;
+            });
+            this._hiddenBuiltins.push({item, id});
+        }
+
         this._indicator = new MagicBookIndicator();
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
     }
@@ -337,5 +348,13 @@ export default class MagicBookKbdExtension extends Extension {
             this._indicator.destroy();
             this._indicator = null;
         }
+        for (const {item, id} of this._hiddenBuiltins ?? []) {
+            item.disconnect(id);
+            if (typeof item._sync === 'function')
+                item._sync();
+            else
+                item.visible = true;
+        }
+        this._hiddenBuiltins = [];
     }
 }
