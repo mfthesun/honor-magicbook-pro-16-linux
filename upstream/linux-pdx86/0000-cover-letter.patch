@@ -1,0 +1,39 @@
+From 9b4f94924d22ad304d1272f960b4b6398b48aeff Mon Sep 17 00:00:00 2001
+From: Denis Yakovlev <mfthesun@vivaldi.net>
+Date: Thu, 10 Dec 2026 21:32:25 +0300
+Subject: [PATCH 0/5] platform/x86: huawei-wmi: HONOR MagicBook Pro 16 (DRA-XX) support
+
+This series adds support for the HONOR MagicBook Pro 16 (2024, DRA-XX)
+WMI/ACPI features in huawei-wmi:
+
+1. Map EC touchpad toggle events (0x283 / 0x2a3) to KEY_TOUCHPAD_ON
+   and KEY_TOUCHPAD_OFF.
+2. Register the platform::kbd_backlight LED class device (\GKBM/\SKBM)
+   with hardware-change notifications (0x2b1-0x2b4), suspend/resume
+   handling, and the stop_timeout sysfs attribute (\GKBT/\SKBT) with
+   ABI documentation.
+3. Map Fn+R refresh-rate toggle event (0x2a7) to KEY_REFRESH_RATE_TOGGLE.
+4. Expose read-only hwmon fan speed sensors (fan1_input, fan2_input)
+   via \GFNS (0x0802).
+5. Register platform_profile ("huawei-wmi") via \STUB (0x0E04 / 0x0F04)
+   and handle Fn+P EC events (0x2a0 / 0x2a1) via platform_profile_notify().
+
+All patches were tested on HONOR MagicBook Pro 16 (2024, DRA-XX) and
+compile-tested against pdx86/for-next.
+
+Denis Yakovlev (5):
+  platform/x86: huawei-wmi: add touchpad toggle keys
+  platform/x86: huawei-wmi: add keyboard backlight LED and timeout
+  platform/x86: huawei-wmi: add refresh rate toggle key
+  platform/x86: huawei-wmi: add hwmon fan speed sensors
+  platform/x86: huawei-wmi: add platform_profile support
+
+ .../testing/sysfs-class-led-driver-huawei-wmi |   8 +
+ drivers/platform/x86/Kconfig                  |   2 +
+ drivers/platform/x86/huawei-wmi.c             | 386 ++++++++++++++++++
+ 3 files changed, 396 insertions(+)
+ create mode 100644 Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi
+
+-- 
+2.53.0
+

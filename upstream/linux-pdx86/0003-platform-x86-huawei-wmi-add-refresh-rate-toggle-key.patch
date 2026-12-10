@@ -1,4 +1,4 @@
-From ca1f6158a112ae199d8f4ec018238db7eebd6fae Mon Sep 17 00:00:00 2001
+From baad6ee65b4da99b322178638d2caacf90122ea7 Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
 Date: Thu, 10 Dec 2026 09:20:41 +0300
 Subject: [PATCH 3/5] platform/x86: huawei-wmi: add refresh rate toggle key

@@ -1,4 +1,4 @@
-From d2bee0ecf0d83407dc4a39d737418f898d2efbc0 Mon Sep 17 00:00:00 2001
+From 9c35fe19f37b27cd2bbddb9f996b1d2c5b27a39a Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
 Date: Tue, 8 Dec 2026 10:14:07 +0300
 Subject: [PATCH 2/5] platform/x86: huawei-wmi: add keyboard backlight LED and
@@ -26,13 +26,13 @@ Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
 
 diff --git a/Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi b/Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi
 new file mode 100644
-index 000000000..f431d6352
+index 000000000..bfc6f7a39
 --- /dev/null
 +++ b/Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi
 @@ -0,0 +1,8 @@
 +What:		/sys/class/leds/platform::kbd_backlight/stop_timeout
 +Date:		December 2026
-+KernelVersion:	7.1
++KernelVersion:	7.5
 +Contact:	platform-driver-x86@vger.kernel.org
 +Description:
 +		Read/write keyboard backlight auto-off timeout in seconds

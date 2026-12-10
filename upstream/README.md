@@ -39,7 +39,24 @@
 - **`0001-hwdb-silence-dummy-scancode-on-HONOR-MagicBook-Pro-1.patch`**
   - Глушит фиктивный скан-код `0xf7` на `atkbd` для `svnHONOR:pnDRA-XX:*` (`KEYBOARD_KEY_f7=unknown`); секция `# HONOR` размещена в алфавитном порядке перед `# Huawei`.
 
-## 3. Отправка (после живой проверки `honor-dra-0.6` на железе)
+## 3. Отправка
 
-- Ядро: `git send-email` на `platform-driver-x86@vger.kernel.org` и мейнтейнерам `huawei-wmi` (из клона `pdx86/for-next`).
-- `systemd`: Pull Request в `systemd/systemd` с патчем `hwdb.d/60-keyboard.hwdb`.
+### Ядро (`pdx86/for-next`, `0000-cover-letter.patch` + `0001–0005`)
+
+Сначала сухая проверка (`--dry-run`), затем реальная отправка через `smtp.vivaldi.net`:
+
+```bash
+git send-email --dry-run \
+  --to="Hans de Goede <hansg@kernel.org>" \
+  --to="Ilpo Järvinen <ilpo.jarvinen@linux.intel.com>" \
+  --cc="Ayman Bagabas <ayman.bagabas@gmail.com>" \
+  --cc="Guenter Roeck <linux@roeck-us.net>" \
+  --cc="platform-driver-x86@vger.kernel.org" \
+  --cc="linux-hwmon@vger.kernel.org" \
+  --cc="linux-kernel@vger.kernel.org" \
+  /home/mfthesun/Projects/honor-magicbook-pro-16-linux/upstream/linux-pdx86/000*.patch
+```
+
+### `systemd` (`hwdb.d/60-keyboard.hwdb`)
+
+Форк + PR в `systemd/systemd` через `gh` (ветка `hwdb-honor-dra-xx`, заголовок: `hwdb: silence dummy scancode on HONOR MagicBook Pro 16 (2024)`).
