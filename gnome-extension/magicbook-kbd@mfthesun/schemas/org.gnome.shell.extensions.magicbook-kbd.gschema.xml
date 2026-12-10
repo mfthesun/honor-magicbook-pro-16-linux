@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.magicbook-kbd" path="/org/gnome/shell/extensions/magicbook-kbd/">
+    <key name="kbd-auto-mode" type="b">
+      <default>false</default>
+      <summary>Keyboard backlight auto mode</summary>
+    </key>
+    <key name="top-off-active" type="b">
+      <default>false</default>
+      <summary>One-time 100% charge in progress</summary>
+    </key>
+    <key name="top-off-saved-start" type="i">
+      <default>-1</default>
+      <summary>Saved battery charge start threshold before one-time 100% charge</summary>
+    </key>
+    <key name="top-off-saved-end" type="i">
+      <default>-1</default>
+      <summary>Saved battery charge end threshold before one-time 100% charge</summary>
+    </key>
+  </schema>
+</schemalist>

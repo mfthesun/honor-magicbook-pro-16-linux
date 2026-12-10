@@ -214,12 +214,14 @@ function findHwmonFans() {
 
 const MagicBookKbdToggle = GObject.registerClass(
 class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
-    _init() {
+    _init(settings) {
         super._init({
             title: STR.title,
             iconName: 'input-keyboard-symbolic',
             toggleMode: true,
         });
+
+        this._settings = settings ?? null;
 
         this._lastActiveMode = 'auto';
         this._wasAutoOn = false;
@@ -283,6 +285,14 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         });
 
         this._watchHwChanged();
+        if (this._settings?.get_boolean('kbd-auto-mode')) {
+            if (fileExists(AUTO_MODE_PATH)) {
+                if (readInt(AUTO_MODE_PATH, 0) !== 1)
+                    this._writeSafe(AUTO_MODE_PATH, 1);
+            } else if (this._alsSensor) {
+                this._startUserspaceAuto();
+            }
+        }
         this._sync();
     }
 
@@ -412,6 +422,8 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
             const autoOn = hasHwAuto
                 ? readInt(AUTO_MODE_PATH, 0) === 1
                 : this._userspaceAuto;
+            if (this._settings && this._settings.get_boolean('kbd-auto-mode') !== autoOn)
+                this._settings.set_boolean('kbd-auto-mode', autoOn);
             if (fromHwEvent && autoOn && !this._wasAutoOn)
                 showOsd('keyboard-brightness-symbolic', STR.osdAuto);
             this._wasAutoOn = autoOn;
@@ -471,12 +483,14 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
 
 const MagicBookControlToggle = GObject.registerClass(
 class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
-    _init() {
+    _init(settings) {
         super._init({
             title: STR.magicbookTitle,
             iconName: 'computer-symbolic',
             toggleMode: false,
         });
+
+        this._settings = settings ?? null;
 
         this._permNotified = false;
         this._rateText = '';
@@ -535,6 +549,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
             }
         });
 
+        this._restoreTopOffState();
         this._syncBattery();
         this._syncDisplay();
         this._syncFans();
@@ -616,8 +631,47 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         this._stopTopOffWatch();
         this._toppingOff = false;
         this._savedThresholds = null;
+        this._saveTopOffState(false);
         this._writeThresholds(preset.start, preset.end);
         this._syncBattery();
+    }
+
+    _saveTopOffState(active, start = -1, end = -1) {
+        if (!this._settings)
+            return;
+        this._settings.set_boolean('top-off-active', active);
+        this._settings.set_int('top-off-saved-start', active ? start : -1);
+        this._settings.set_int('top-off-saved-end', active ? end : -1);
+    }
+
+    _startTopOffWatch() {
+        this._stopTopOffWatch();
+        this._upowerClient = UPower.Client.new();
+        this._upowerDev = this._upowerClient.get_display_device();
+        this._upowerSignals = [
+            this._upowerDev.connect('notify::percentage', () => this._checkTopOffComplete()),
+            this._upowerDev.connect('notify::state', () => this._checkTopOffComplete()),
+        ];
+    }
+
+    _restoreTopOffState() {
+        if (!this._settings?.get_boolean('top-off-active'))
+            return;
+        const savedStart = this._settings.get_int('top-off-saved-start');
+        const savedEnd = this._settings.get_int('top-off-saved-end');
+        const raw = readText(CHARGE_THRESH_PATH, '');
+        const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
+        const curStart = parts[0];
+        const curEnd = parts[1];
+        if (savedStart >= 0 && savedEnd > 0 && savedEnd <= 100 &&
+            curStart === 0 && curEnd >= 100) {
+            this._savedThresholds = [savedStart, savedEnd];
+            this._toppingOff = true;
+            this._startTopOffWatch();
+            this._checkTopOffComplete();
+        } else {
+            this._saveTopOffState(false);
+        }
     }
 
     _stopTopOffWatch() {
@@ -643,6 +697,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
 
         this._stopTopOffWatch();
         this._toppingOff = false;
+        this._saveTopOffState(false);
         if (this._savedThresholds) {
             const [s, e] = this._savedThresholds;
             this._savedThresholds = null;
@@ -671,17 +726,13 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
                 return;
             }
             this._toppingOff = true;
-            this._stopTopOffWatch();
-            this._upowerClient = UPower.Client.new();
-            this._upowerDev = this._upowerClient.get_display_device();
-            this._upowerSignals = [
-                this._upowerDev.connect('notify::percentage', () => this._checkTopOffComplete()),
-                this._upowerDev.connect('notify::state', () => this._checkTopOffComplete()),
-            ];
+            this._saveTopOffState(true, start, end);
+            this._startTopOffWatch();
             this._syncBattery();
         } else {
             this._stopTopOffWatch();
             this._toppingOff = false;
+            this._saveTopOffState(false);
             if (this._savedThresholds) {
                 const [s, e] = this._savedThresholds;
                 this._savedThresholds = null;
@@ -879,10 +930,10 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
 
 const MagicBookIndicator = GObject.registerClass(
 class MagicBookIndicator extends QuickSettings.SystemIndicator {
-    _init() {
+    _init(settings) {
         super._init();
-        this._kbdToggle = new MagicBookKbdToggle();
-        this._controlToggle = new MagicBookControlToggle();
+        this._kbdToggle = new MagicBookKbdToggle(settings);
+        this._controlToggle = new MagicBookControlToggle(settings);
         this.quickSettingsItems.push(this._kbdToggle);
         this.quickSettingsItems.push(this._controlToggle);
     }
@@ -906,7 +957,8 @@ export default class MagicBookKbdExtension extends Extension {
             this._hiddenBuiltins.push({item, id});
         }
 
-        this._indicator = new MagicBookIndicator();
+        this._settings = this.getSettings();
+        this._indicator = new MagicBookIndicator(this._settings);
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
 
         this._osdMonitors = [];
@@ -997,6 +1049,7 @@ export default class MagicBookKbdExtension extends Extension {
             this._indicator.destroy();
             this._indicator = null;
         }
+        this._settings = null;
         for (const {item, id} of this._hiddenBuiltins ?? []) {
             item.disconnect(id);
             if (typeof item._sync === 'function')

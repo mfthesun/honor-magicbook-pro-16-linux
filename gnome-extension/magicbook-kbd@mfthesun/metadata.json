@@ -1,5 +1,6 @@
 {
   "uuid": "magicbook-kbd@mfthesun",
+  "settings-schema": "org.gnome.shell.extensions.magicbook-kbd",
   "name": "HONOR MagicBook",
   "description": "Quick Settings control for HONOR MagicBook keyboard backlight (hardware or ALS), auto-off timer, display refresh rate, battery protection, and fan speeds",
   "shell-version": [

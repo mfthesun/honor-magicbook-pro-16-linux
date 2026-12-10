@@ -5,6 +5,10 @@ cd "$(dirname "$0")"
 UUID="magicbook-kbd@mfthesun"
 DST="$HOME/.local/share/gnome-shell/extensions/$UUID"
 
+if [ -d "$UUID/schemas" ] && command -v glib-compile-schemas >/dev/null 2>&1; then
+  glib-compile-schemas "$UUID/schemas"
+fi
+
 mkdir -p "$(dirname "$DST")"
 rm -rf "$DST"
 cp -a "$UUID" "$DST"
