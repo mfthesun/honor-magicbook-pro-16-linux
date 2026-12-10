@@ -1,7 +1,7 @@
 {
   "uuid": "magicbook-kbd@mfthesun",
   "name": "MagicBook Keyboard",
-  "description": "Quick Settings control for HONOR MagicBook keyboard backlight, auto-off timer, and Fn-Lock",
+  "description": "Quick Settings control for HONOR MagicBook keyboard backlight and auto-off timer",
   "shell-version": [
     "45",
     "46",

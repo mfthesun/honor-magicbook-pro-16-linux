@@ -15,7 +15,6 @@ const MAX_BRIGHTNESS_PATH = `${LED_DIR}/max_brightness`;
 const HW_CHANGED_PATH = `${LED_DIR}/brightness_hw_changed`;
 const AUTO_MODE_PATH = `${LED_DIR}/auto_mode`;
 const STOP_TIMEOUT_PATH = `${LED_DIR}/stop_timeout`;
-const FN_LOCK_PATH = '/sys/devices/platform/huawei-wmi/fn_lock_state';
 
 const IS_RU = GLib.get_language_names().some(l => l.startsWith('ru'));
 const STR = IS_RU ? {
@@ -33,10 +32,7 @@ const STR = IS_RU ? {
     secLong: s => `${s} секунд`,
     min: m => `${m} мин`,
     minLong: m => m === 1 ? '1 минута' : `${m} минут`,
-    fnLock: 'Блокировка Fn',
     osdAuto: 'Подсветка: Авто',
-    osdFnLockOn: 'Fn-Lock: Вкл',
-    osdFnLockOff: 'Fn-Lock: Выкл',
     permTitle: 'Нет прав на запись подсветки',
     permBody: 'Установите udev-правило: sudo bash honor-dra-0.6/install.sh',
 } : {
@@ -54,10 +50,7 @@ const STR = IS_RU ? {
     secLong: s => `${s} seconds`,
     min: m => `${m} min`,
     minLong: m => m === 1 ? '1 minute' : `${m} minutes`,
-    fnLock: 'Fn-Lock',
     osdAuto: 'Backlight: Auto',
-    osdFnLockOn: 'Fn-Lock: On',
-    osdFnLockOff: 'Fn-Lock: Off',
     permTitle: 'Permission denied for keyboard sysfs',
     permBody: 'Install the udev rule: sudo bash honor-dra-0.6/install.sh',
 };
@@ -136,18 +129,6 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         });
         this.menu.addMenuItem(this._timerSeparator);
         this.menu.addMenuItem(this._timerSection);
-
-        // Section 3: Fn-Lock
-        this._fnSeparator = new PopupMenu.PopupSeparatorMenuItem();
-        this._fnLockItem = new PopupMenu.PopupSwitchMenuItem(STR.fnLock, false);
-        this._fnLockItem.connect('toggled', (_item, state) => {
-            if (!this._syncing) {
-                if (this._writeSafe(FN_LOCK_PATH, state ? 1 : 0))
-                    this._showOsd('input-keyboard-symbolic', state ? STR.osdFnLockOn : STR.osdFnLockOff);
-            }
-        });
-        this.menu.addMenuItem(this._fnSeparator);
-        this.menu.addMenuItem(this._fnLockItem);
 
         // Quick toggle on left click: ON <-> OFF
         this.connect('clicked', () => {
@@ -244,13 +225,10 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         try {
             const hasAuto = fileExists(AUTO_MODE_PATH);
             const hasTimeout = fileExists(STOP_TIMEOUT_PATH);
-            const hasFnLock = fileExists(FN_LOCK_PATH);
 
             this._autoItem.visible = hasAuto;
             this._timerSeparator.visible = hasTimeout;
             this._timerSection.actor.visible = hasTimeout;
-            this._fnSeparator.visible = hasFnLock;
-            this._fnLockItem.visible = hasFnLock;
 
             const autoOn = hasAuto && readInt(AUTO_MODE_PATH, 0) === 1;
             if (fromHwEvent && autoOn && !this._wasAutoOn)
@@ -292,9 +270,6 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
                         subtitle = `${modeText} · ${this._formatTimeoutShort(sec)}`;
                 }
             }
-
-            if (hasFnLock)
-                this._fnLockItem.setToggleState(readInt(FN_LOCK_PATH, 0) === 1);
 
             this.subtitle = subtitle;
             this.menu.setHeader('input-keyboard-symbolic', STR.title, subtitle);
