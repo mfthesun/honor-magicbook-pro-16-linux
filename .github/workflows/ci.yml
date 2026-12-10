@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install validation tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglib2.0-bin jq shellcheck
+      - name: Validate GNOME extension JS and metadata
+        run: |
+          node --check gnome-extension/magicbook-kbd@mfthesun/extension.js
+          jq empty gnome-extension/magicbook-kbd@mfthesun/metadata.json
+      - name: Compile GSettings schema (strict)
+        run: glib-compile-schemas --strict gnome-extension/magicbook-kbd@mfthesun/schemas
+      - name: Check Python helper syntax
+        run: python3 -m py_compile honor-dra-0.6/helper/honor-dra-helper.py
+      - name: Check shell scripts
+        run: |
+          bash -n honor-dra-0.6/install.sh gnome-extension/install.sh
+          shellcheck -S error honor-dra-0.6/install.sh gnome-extension/install.sh
+      - name: Repository hygiene check
+        run: |
+          if git ls-files | grep -qE '(\.ko$|gschemas\.compiled$)'; then
+            echo "ERROR: build artifact tracked in git index"
+            exit 1
+          fi
+
+  kernel-build:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kernel headers and build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential linux-headers-generic
+      - name: Build huawei-wmi-dra-0.6 module
+        run: |
+          KVER="$(ls -1 /lib/modules | sort -V | tail -n 1)"
+          echo "Building against kernel headers: $KVER"
+          make -C honor-dra-0.6/huawei-wmi-dra-0.6 KVER="$KVER"
