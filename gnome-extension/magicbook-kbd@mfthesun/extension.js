@@ -909,26 +909,31 @@ export default class MagicBookKbdExtension extends Extension {
         this._indicator = new MagicBookIndicator();
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
 
-        this._lastOsdTs = readText(OSD_TRIGGER_PATH, '').split('\t')[2] ?? '';
-        this._osdMonitor = null;
-        try {
-            const osdFile = Gio.File.new_for_path(OSD_TRIGGER_PATH);
-            this._osdMonitor = osdFile.monitor_file(Gio.FileMonitorFlags.NONE, null);
-            this._osdMonitor.connect('changed', () => {
-                const parts = readText(OSD_TRIGGER_PATH, '').split('\t');
-                const [icon, label, ts] = parts;
-                if (icon && label && ts && ts !== this._lastOsdTs) {
-                    this._lastOsdTs = ts;
-                    showOsd(icon, label);
-                }
-            });
-        } catch {
-            this._osdMonitor = null;
-        }
+        this._osdMonitors = [];
+        this._watchOsdFile(OSD_TRIGGER_PATH);
+        this._watchOsdFile(`${GLib.get_user_runtime_dir()}/honor-dra-osd`);
 
         this._lastProfile = null;
         this._ppMonitorId = 0;
         this._initPowerProfileOsd();
+    }
+
+    _watchOsdFile(path) {
+        let lastTs = readText(path, '').split('\t')[2] ?? '';
+        try {
+            const file = Gio.File.new_for_path(path);
+            const mon = file.monitor_file(Gio.FileMonitorFlags.NONE, null);
+            mon.connect('changed', () => {
+                const [icon, label, ts] = readText(path, '').split('\t');
+                if (icon && label && ts && ts !== lastTs) {
+                    lastTs = ts;
+                    showOsd(icon, label);
+                }
+            });
+            this._osdMonitors.push(mon);
+        } catch {
+            // File may not exist if corresponding daemon is not running
+        }
     }
 
     _initPowerProfileOsd() {
@@ -985,10 +990,9 @@ export default class MagicBookKbdExtension extends Extension {
             Gio.DBus.system.signal_unsubscribe(this._ppMonitorId);
             this._ppMonitorId = 0;
         }
-        if (this._osdMonitor) {
-            this._osdMonitor.cancel();
-            this._osdMonitor = null;
-        }
+        for (const mon of this._osdMonitors ?? [])
+            mon.cancel();
+        this._osdMonitors = [];
         if (this._indicator) {
             this._indicator.destroy();
             this._indicator = null;
