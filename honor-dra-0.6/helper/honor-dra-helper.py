@@ -26,6 +26,7 @@ LADDERS = [
     (240.0, float("inf"), 0),
 ]
 LED = "/sys/class/leds/platform::kbd_backlight"
+OSD_TRIGGER_PATH = "/run/honor-dra-osd"
 KEY_REFRESH_RATE_TOGGLE = 0x232
 KEY_CAMERA_ACCESS_TOGGLE = 0x24D
 EV_KEY = 1
@@ -171,23 +172,17 @@ def _run_in_session(user, bus, argv):
     )
 
 
+def emit_osd(icon, text):
+    try:
+        with open(OSD_TRIGGER_PATH, "w") as f:
+            f.write(f"{icon}\t{text}\t{time.time_ns()}\n")
+        os.chmod(OSD_TRIGGER_PATH, 0o644)
+    except OSError as e:
+        log("emit_osd failed:", e)
+
+
 def notify(text, icon):
-    esc_text = text.replace("'", "\\'")
-    esc_icon = icon.replace("'", "\\'")
-    osd_arg = f"{{'icon': <'{esc_icon}'>, 'label': <'{esc_text}'>}}"
-    for user, bus in _iter_user_sessions():
-        try:
-            r = _run_in_session(user, bus, [
-                "gdbus", "call", "--session", "-d", "org.gnome.Shell",
-                "-o", "/org/gnome/Shell", "-m", "org.gnome.Shell.ShowOSD", osd_arg,
-            ])
-            if r.returncode != 0:
-                _run_in_session(user, bus, [
-                    "notify-send", "-i", icon, "-h",
-                    "string:x-canonical-private-synchronous:honor-dra", text,
-                ])
-        except Exception as e:
-            log("notify failed:", e)
+    emit_osd(icon, text)
 
 
 def toggle_camera():
@@ -300,23 +295,7 @@ def toggle_refresh_rate_session(dry_run=False):
     hz = round(next_rate)
     lang = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
     label = f"Экран: {hz} Гц" if lang.startswith("ru") else f"Display: {hz} Hz"
-    try:
-        bus.call_sync(
-            "org.gnome.Shell",
-            "/org/gnome/Shell",
-            "org.gnome.Shell",
-            "ShowOSD",
-            GLib.Variant("(a{sv})", ({
-                "icon": GLib.Variant("s", "video-display-symbolic"),
-                "label": GLib.Variant("s", label),
-            },)),
-            None,
-            Gio.DBusCallFlags.NONE,
-            -1,
-            None,
-        )
-    except Exception as e:
-        log("refresh-rate OSD failed:", e)
+    print(f"OSD\tvideo-display-symbolic\t{label}", flush=True)
 
 
 def toggle_refresh_rate():
@@ -326,6 +305,12 @@ def toggle_refresh_rate():
             r = _run_in_session(user, bus, ["/usr/bin/python3", script, "--toggle-refresh-rate"])
             if r.returncode != 0:
                 log("refresh-rate failed:", r.stderr.strip())
+                continue
+            for line in r.stdout.splitlines():
+                if line.startswith("OSD\t"):
+                    _, icon, label = line.split("\t", 2)
+                    emit_osd(icon, label)
+                    break
         except Exception as e:
             log("refresh-rate error:", e)
 
@@ -359,5 +344,12 @@ if __name__ == "__main__":
         toggle_refresh_rate_session(dry_run="--dry-run" in sys.argv)
         sys.exit(0)
     load_conf()
+    try:
+        if not os.path.exists(OSD_TRIGGER_PATH):
+            with open(OSD_TRIGGER_PATH, "w") as f:
+                f.write("")
+        os.chmod(OSD_TRIGGER_PATH, 0o644)
+    except OSError as e:
+        log("osd init failed:", e)
     threading.Thread(target=backlight_loop, daemon=True).start()
     key_loop()

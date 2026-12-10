@@ -17,6 +17,7 @@ const HW_CHANGED_PATH = `${LED_DIR}/brightness_hw_changed`;
 const AUTO_MODE_PATH = `${LED_DIR}/auto_mode`;
 const STOP_TIMEOUT_PATH = `${LED_DIR}/stop_timeout`;
 const CHARGE_THRESH_PATH = '/sys/devices/platform/huawei-wmi/charge_control_thresholds';
+const OSD_TRIGGER_PATH = '/run/honor-dra-osd';
 
 const IS_RU = GLib.get_language_names().some(l => l.startsWith('ru'));
 const STR = IS_RU ? {
@@ -895,9 +896,30 @@ export default class MagicBookKbdExtension extends Extension {
 
         this._indicator = new MagicBookIndicator();
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
+
+        this._lastOsdTs = readText(OSD_TRIGGER_PATH, '').split('\t')[2] ?? '';
+        this._osdMonitor = null;
+        try {
+            const osdFile = Gio.File.new_for_path(OSD_TRIGGER_PATH);
+            this._osdMonitor = osdFile.monitor_file(Gio.FileMonitorFlags.NONE, null);
+            this._osdMonitor.connect('changed', () => {
+                const parts = readText(OSD_TRIGGER_PATH, '').split('\t');
+                const [icon, label, ts] = parts;
+                if (icon && label && ts && ts !== this._lastOsdTs) {
+                    this._lastOsdTs = ts;
+                    showOsd(icon, label);
+                }
+            });
+        } catch {
+            this._osdMonitor = null;
+        }
     }
 
     disable() {
+        if (this._osdMonitor) {
+            this._osdMonitor.cancel();
+            this._osdMonitor = null;
+        }
         if (this._indicator) {
             this._indicator.destroy();
             this._indicator = null;
