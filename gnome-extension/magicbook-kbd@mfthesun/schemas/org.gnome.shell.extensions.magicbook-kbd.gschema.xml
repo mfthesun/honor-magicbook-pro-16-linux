@@ -17,5 +17,9 @@
       <default>-1</default>
       <summary>Saved battery charge end threshold before one-time 100% charge</summary>
     </key>
+    <key name="preferred-refresh-rate" type="i">
+      <default>0</default>
+      <summary>Preferred internal display refresh rate in Hz (0 to leave unchanged)</summary>
+    </key>
   </schema>
 </schemalist>

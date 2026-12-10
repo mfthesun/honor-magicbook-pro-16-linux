@@ -491,6 +491,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         });
 
         this._settings = settings ?? null;
+        this._rateRestored = false;
 
         this._permNotified = false;
         this._rateText = '';
@@ -592,6 +593,12 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
             const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
             const start = parts[0];
             const end = parts[1];
+            if (this._toppingOff && !(start === 0 && end >= 100)) {
+                this._stopTopOffWatch();
+                this._toppingOff = false;
+                this._savedThresholds = null;
+                this._saveTopOffState(false);
+            }
             let matched = null;
             for (const {preset, item} of this._batItems) {
                 const isMatch = start === preset.start && end === preset.end;
@@ -825,11 +832,26 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         this._rateSeparator.visible = showRates;
         this._rateSection.actor.visible = showRates;
 
-        this._rateText = STR.hz(Math.round(curRate));
+        const curHz = Math.round(curRate);
+        this._rateText = STR.hz(curHz);
         this._updateSubtitle();
 
         if (!showRates)
             return;
+
+        if (!this._rateRestored) {
+            this._rateRestored = true;
+            const savedHz = this._settings?.get_int('preferred-refresh-rate') ?? 0;
+            if (savedHz > 0 && savedHz !== curHz) {
+                const match = candidates.find(c => c.hz === savedHz);
+                if (match) {
+                    this._applyRefreshRate(serial, logicalMonitors, currentModes, targetConn, match, true);
+                    return;
+                }
+            }
+        } else if (this._settings && this._settings.get_int('preferred-refresh-rate') !== curHz) {
+            this._settings.set_int('preferred-refresh-rate', curHz);
+        }
 
         for (const cand of candidates) {
             const item = new PopupMenu.PopupMenuItem(STR.hz(cand.hz));
@@ -841,7 +863,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         }
     }
 
-    _applyRefreshRate(serial, logicalMonitors, currentModes, targetConn, cand) {
+    _applyRefreshRate(serial, logicalMonitors, currentModes, targetConn, cand, silent = false) {
         const newLm = [];
         for (const [x, y, scale, transform, primary, monList] of logicalMonitors) {
             const entries = [];
@@ -871,7 +893,8 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
             (_conn, res) => {
                 try {
                     Gio.DBus.session.call_finish(res);
-                    showOsd('video-display-symbolic', STR.osdRate(cand.hz));
+                    if (!silent)
+                        showOsd('video-display-symbolic', STR.osdRate(cand.hz));
                     this._syncDisplay();
                 } catch {
                     this._syncDisplay();
