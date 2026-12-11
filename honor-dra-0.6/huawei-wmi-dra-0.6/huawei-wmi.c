@@ -1361,6 +1361,7 @@ static void huawei_wmi_hwmon_setup(struct device *dev)
 	struct device *hwmon;
 	long val;
 	int channel;
+	int err;
 
 	huawei_wmi->fan_mask = 0;
 
@@ -1371,7 +1372,8 @@ static void huawei_wmi_hwmon_setup(struct device *dev)
 		return;
 
 	for (channel = 0; channel < 2; channel++) {
-		if (!huawei_wmi_fan_read_rpm(channel, &val))
+		err = huawei_wmi_fan_read_rpm(channel, &val);
+		if (!err || err == -EAGAIN)
 			huawei_wmi->fan_mask |= BIT(channel);
 	}
 
