@@ -1,6 +1,6 @@
 # Upstream-патчсет для HONOR MagicBook Pro 16 (2024, DRA-XX)
 
-v1 отправлена в апстрим: 2026-12-10. v2 подготовлена: 2026-12-11.
+v1 отправлена в апстрим: 2026-12-10. v2 отправлена: 2026-12-11.
 
 ## 1. Linux kernel (`pdx86/platform-drivers-x86`, ветка `for-next`)
 
@@ -47,7 +47,7 @@ v1 отправлена в апстрим: 2026-12-10. v2 подготовлен
 
 ### Ядро (`pdx86/for-next`, v2: `v2-0000-cover-letter.patch` + `v2-0001–0005`)
 
-v1 отправлена через `smtp.vivaldi.net` (`Message-ID: <20261210184549.20798-1-mfthesun@vivaldi.net>`). Для проверки отправки v2 в исходный тред:
+v1 отправлена через `smtp.vivaldi.net` (`Message-ID: <20261210184549.20798-1-mfthesun@vivaldi.net>`). v2 отправлена в исходный тред 11.12.2026 (`Message-ID: <20261211201436.79072-1-mfthesun@vivaldi.net>`); все шесть писем получили SMTP `250`. Для повторной проверки команды используйте `--dry-run`:
 
 ```bash
 git send-email --dry-run \
