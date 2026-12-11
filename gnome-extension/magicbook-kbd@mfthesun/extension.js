@@ -34,7 +34,7 @@ const STR = IS_RU ? {
     secLong: s => `${s} секунд`,
     min: m => `${m} мин`,
     minLong: m => m === 1 ? '1 минута' : `${m} минут`,
-    osdAuto: 'Подсветка: Авто',
+    osdBacklight: mode => `Подсветка: ${mode}`,
     magicbookTitle: 'Ноутбук',
     rateHeader: 'Частота экрана',
     hz: r => `${r} Гц`,
@@ -73,7 +73,7 @@ const STR = IS_RU ? {
     secLong: s => `${s} seconds`,
     min: m => `${m} min`,
     minLong: m => m === 1 ? '1 minute' : `${m} minutes`,
-    osdAuto: 'Backlight: Auto',
+    osdBacklight: mode => `Backlight: ${mode}`,
     magicbookTitle: 'Laptop',
     rateHeader: 'Refresh rate',
     hz: r => `${r} Hz`,
@@ -141,6 +141,15 @@ function readInt(path, fallback = null) {
         return fallback;
     const val = parseInt(text, 10);
     return Number.isNaN(val) ? fallback : val;
+}
+
+function parseTimeoutSeconds(text) {
+    const match = /^(\d+)([smhd]?)$/.exec(text.trim());
+    if (!match)
+        return null;
+    const multiplier = {s: 1, m: 60, h: 3600, d: 86400}[match[2] || 's'];
+    const seconds = Number(match[1]) * multiplier;
+    return Number.isSafeInteger(seconds) ? seconds : null;
 }
 
 function readFloat(path, fallback = null) {
@@ -224,7 +233,7 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         this._settings = settings ?? null;
 
         this._lastActiveMode = 'auto';
-        this._wasAutoOn = false;
+        this._lastHwMode = null;
         this._userspaceAuto = false;
         this._alsSensor = findAlsSensor();
         this._alsLadder = 0;
@@ -424,9 +433,6 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
                 : this._userspaceAuto;
             if (this._settings && this._settings.get_boolean('kbd-auto-mode') !== autoOn)
                 this._settings.set_boolean('kbd-auto-mode', autoOn);
-            if (fromHwEvent && autoOn && !this._wasAutoOn)
-                showOsd('keyboard-brightness-symbolic', STR.osdAuto);
-            this._wasAutoOn = autoOn;
             const maxB = readInt(MAX_BRIGHTNESS_PATH, 2);
             const curB = readInt(BRIGHTNESS_PATH, 0);
 
@@ -446,6 +452,11 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
                 this._lastActiveMode = 'low';
             }
 
+            if (fromHwEvent && modeKey !== this._lastHwMode)
+                showOsd('keyboard-brightness-symbolic',
+                    STR.osdBacklight(modeKey === 'off' ? STR.offLong : modeText));
+            this._lastHwMode = modeKey;
+
             this.checked = modeKey !== 'off';
 
             this._autoItem.setOrnament(modeKey === 'auto' ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);
@@ -455,7 +466,7 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
 
             let subtitle = modeText;
             if (hasTimeout) {
-                const sec = readInt(STOP_TIMEOUT_PATH, -1);
+                const sec = parseTimeoutSeconds(readText(STOP_TIMEOUT_PATH, ''));
                 if (sec !== null && sec >= 0) {
                     for (const {opt, item} of this._timeoutItems)
                         item.setOrnament(opt.seconds === sec ? PopupMenu.Ornament.DOT : PopupMenu.Ornament.NONE);

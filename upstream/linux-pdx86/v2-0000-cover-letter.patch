@@ -1,0 +1,51 @@
+From 31306cf4c979475073040fe369dc12da53791656 Mon Sep 17 00:00:00 2001
+From: Denis Yakovlev <mfthesun@vivaldi.net>
+Date: Fri, 11 Dec 2026 21:35:06 +0300
+Subject: [PATCH v2 0/5] platform/x86: huawei-wmi: HONOR MagicBook Pro 16
+ (DRA-XX) support
+
+This series adds support for the HONOR MagicBook Pro 16 (2024, DRA-XX)
+WMI/ACPI features in huawei-wmi:
+
+1. Map EC touchpad toggle events (0x283 / 0x2a3) to KEY_TOUCHPAD_ON
+   and KEY_TOUCHPAD_OFF.
+2. Register the platform::kbd_backlight LED class device (\GKBM/\SKBM)
+   with hardware-change notifications (0x2b1-0x2b4), suspend/resume
+   handling, and the stop_timeout sysfs attribute (\GKBT/\SKBT) with
+   ABI documentation.
+3. Map Fn+R refresh-rate toggle event (0x2a7) to KEY_REFRESH_RATE_TOGGLE.
+4. Expose read-only hwmon fan speed sensors (fan1_input, fan2_input)
+   via \GFNS (0x0802).
+5. Register platform_profile ("huawei-wmi") via \STUB (0x0E04 / 0x0F04)
+   and handle Fn+P EC events (0x2a0 / 0x2a1) via platform_profile_notify().
+
+Changes in v2:
+- Initialize device subsystems before installing WMI notify handlers,
+  unwind handlers on probe errors, and clear kbd/pp state on remove.
+- Protect keyboard LED brightness updates with led_access and preserve
+  the raw EC mode, including AUTO, across suspend/resume.
+- Make stop_timeout compatible with the Dell ABI: decimal input with
+  s/m/h/d suffixes, strict range/syntax checks, and seconds+s output.
+- Restrict fan sensor probing to DRA-XX, probe both channels, and expose
+  only working sensors through fan_mask.
+- Reuse huawei_wmi_pp_get() when probing platform_profile support.
+
+The v1 series was tested on HONOR MagicBook Pro 16 (2024, DRA-XX).
+The v2 series has been compile-tested against pdx86/for-next.
+
+Denis Yakovlev (5):
+  platform/x86: huawei-wmi: add touchpad toggle keys
+  platform/x86: huawei-wmi: add keyboard backlight LED and timeout
+  platform/x86: huawei-wmi: add refresh rate toggle key
+  platform/x86: huawei-wmi: add hwmon fan speed sensors
+  platform/x86: huawei-wmi: add platform_profile support
+
+ .../testing/sysfs-class-led-driver-huawei-wmi |  12 +
+ drivers/platform/x86/Kconfig                  |   2 +
+ drivers/platform/x86/huawei-wmi.c             | 528 +++++++++++++++++-
+ 3 files changed, 534 insertions(+), 8 deletions(-)
+ create mode 100644 Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi
+
+-- 
+2.53.0
+

@@ -72,6 +72,7 @@ struct huawei_wmi_debug {
 struct huawei_wmi {
 	bool battery_available;
 	bool fn_lock_available;
+	unsigned int fan_mask;
 
 	struct huawei_wmi_debug debug;
 	struct led_classdev cdev;
@@ -175,6 +176,17 @@ static const struct dmi_system_id huawei_quirks[] = {
 			DMI_MATCH(DMI_PRODUCT_NAME, "HUAWEI MateBook X")
 		},
 		.driver_data = &quirk_matebook_x
+	},
+	{  }
+};
+
+static const struct dmi_system_id huawei_wmi_hwmon_dmi_table[] = {
+	{
+		.ident = "HONOR MagicBook Pro 16 (DRA-XX)",
+		.matches = {
+			DMI_MATCH(DMI_SYS_VENDOR, "HONOR"),
+			DMI_MATCH(DMI_PRODUCT_NAME, "DRA-XX"),
+		},
 	},
 	{  }
 };
@@ -522,7 +534,9 @@ static ssize_t auto_level_store(struct device *dev,
 		return err;
 
 	/* Keep the LED core's cached value in sync, without an OSD event */
+	mutex_lock(&huawei_wmi->kbd_cdev.led_access);
 	huawei_wmi->kbd_cdev.brightness = huawei_wmi_kbd_level_to_brightness(level);
+	mutex_unlock(&huawei_wmi->kbd_cdev.led_access);
 	return count;
 }
 
@@ -567,20 +581,60 @@ static ssize_t stop_timeout_show(struct device *dev,
 	if (err)
 		return err;
 
-	return sysfs_emit(buf, "%u\n", seconds);
+	return sysfs_emit(buf, "%us\n", seconds);
 }
 
 static ssize_t stop_timeout_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
 {
-	u16 seconds;
+	u32 multiplier = 1;
+	u32 seconds = 0;
+	size_t len = count;
+	u32 max;
 	int err;
+	size_t i;
 
-	err = kstrtou16(buf, 0, &seconds);
-	if (err)
-		return err;
+	if (len && buf[len - 1] == '\n')
+		len--;
 
-	err = huawei_wmi_kbd_timeout_set(seconds);
+	if (len) {
+		switch (buf[len - 1]) {
+		case 's':
+			len--;
+			break;
+		case 'm':
+			multiplier = 60;
+			len--;
+			break;
+		case 'h':
+			multiplier = 3600;
+			len--;
+			break;
+		case 'd':
+			multiplier = 86400;
+			len--;
+			break;
+		}
+	}
+
+	if (!len)
+		return -EINVAL;
+
+	max = U16_MAX / multiplier;
+	for (i = 0; i < len; i++) {
+		u32 digit;
+
+		if (buf[i] < '0' || buf[i] > '9')
+			return -EINVAL;
+
+		digit = buf[i] - '0';
+		if (seconds > max / 10 ||
+		    (seconds == max / 10 && digit > max % 10))
+			return -ERANGE;
+		seconds = seconds * 10 + digit;
+	}
+
+	err = huawei_wmi_kbd_timeout_set(seconds * multiplier);
 	if (err)
 		return err;
 
@@ -604,6 +658,8 @@ static void huawei_wmi_kbd_led_setup(struct device *dev)
 	u8 mode = 0;
 	int err;
 
+	huawei->kbd_available = false;
+
 	if (!acpi_has_method(NULL, "\\GKBM") || !acpi_has_method(NULL, "\\SKBM") ||
 	    !acpi_has_method(NULL, "\\SKBL"))
 		return;
@@ -626,7 +682,6 @@ static void huawei_wmi_kbd_led_setup(struct device *dev)
 	huawei->kbd_cdev.brightness_get = huawei_wmi_kbd_led_get;
 	huawei->kbd_cdev.flags = LED_BRIGHT_HW_CHANGED | LED_CORE_SUSPENDRESUME;
 	huawei->kbd_cdev.groups = huawei_wmi_kbd_groups;
-	huawei->kbd_cdev.dev = dev;
 
 	if (!devm_led_classdev_register(dev, &huawei->kbd_cdev))
 		huawei->kbd_available = true;
@@ -655,8 +710,10 @@ static void huawei_wmi_kbd_led_notify(int code)
 	if (b < 0)
 		return;
 
+	mutex_lock(&huawei_wmi->kbd_cdev.led_access);
 	huawei_wmi->kbd_cdev.brightness = b;
 	led_classdev_notify_brightness_hw_changed(&huawei_wmi->kbd_cdev, b);
+	mutex_unlock(&huawei_wmi->kbd_cdev.led_access);
 }
 
 /* Battery protection */
@@ -1265,7 +1322,10 @@ static umode_t huawei_wmi_hwmon_is_visible(const void *drvdata,
 					   enum hwmon_sensor_types type,
 					   u32 attr, int channel)
 {
-	if (type == hwmon_fan && attr == hwmon_fan_input)
+	const struct huawei_wmi *huawei = drvdata;
+
+	if (type == hwmon_fan && attr == hwmon_fan_input &&
+	    channel < 2 && (huawei->fan_mask & BIT(channel)))
 		return 0444;
 
 	return 0;
@@ -1299,8 +1359,23 @@ static const struct hwmon_chip_info huawei_wmi_hwmon_chip_info = {
 static void huawei_wmi_hwmon_setup(struct device *dev)
 {
 	struct device *hwmon;
+	long val;
+	int channel;
+
+	huawei_wmi->fan_mask = 0;
 
 	if (!acpi_has_method(NULL, "\\GFNS"))
+		return;
+
+	if (!dmi_check_system(huawei_wmi_hwmon_dmi_table))
+		return;
+
+	for (channel = 0; channel < 2; channel++) {
+		if (!huawei_wmi_fan_read_rpm(channel, &val))
+			huawei_wmi->fan_mask |= BIT(channel);
+	}
+
+	if (!huawei_wmi->fan_mask)
 		return;
 
 	hwmon = devm_hwmon_device_register_with_info(dev, "huawei_wmi",
@@ -1373,15 +1448,17 @@ static const struct platform_profile_ops huawei_wmi_pp_ops = {
 
 static void huawei_wmi_pp_setup(struct device *dev)
 {
-	u8 ret[0x100] = { 0 };
+	enum platform_profile_option profile;
 	struct device *pp;
 	int err;
+
+	huawei_wmi->pp_dev = NULL;
 
 	if (!acpi_has_method(NULL, "\\STUB"))
 		return;
 
-	err = huawei_wmi_cmd(PERF_MODE_GET, ret, sizeof(ret));
-	if (err || (ret[1] != 0 && ret[1] != 1 && ret[1] != 3))
+	err = huawei_wmi_pp_get(dev, &profile);
+	if (err)
 		return;
 
 	pp = devm_platform_profile_register(dev, "huawei-wmi", huawei_wmi,
@@ -1401,18 +1478,6 @@ static int huawei_wmi_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, huawei_wmi);
 	huawei_wmi->dev = &pdev->dev;
 
-	while (*guid->guid_string) {
-		if (wmi_has_guid(guid->guid_string)) {
-			err = huawei_wmi_input_setup(&pdev->dev, guid->guid_string);
-			if (err) {
-				dev_err(&pdev->dev, "Failed to setup input on %s\n", guid->guid_string);
-				return err;
-			}
-		}
-
-		guid++;
-	}
-
 	if (wmi_has_guid(HWMI_METHOD_GUID)) {
 		mutex_init(&huawei_wmi->wmi_lock);
 
@@ -1425,7 +1490,37 @@ static int huawei_wmi_probe(struct platform_device *pdev)
 		huawei_wmi_debugfs_setup(&pdev->dev);
 	}
 
+	while (*guid->guid_string) {
+		if (wmi_has_guid(guid->guid_string)) {
+			err = huawei_wmi_input_setup(&pdev->dev, guid->guid_string);
+			if (err) {
+				dev_err(&pdev->dev, "Failed to setup input on %s\n", guid->guid_string);
+				goto err_input;
+			}
+		}
+
+		guid++;
+	}
+
 	return 0;
+
+err_input:
+	while (guid > huawei_wmi_events_id_table) {
+		guid--;
+		if (wmi_has_guid(guid->guid_string))
+			huawei_wmi_input_exit(&pdev->dev, guid->guid_string);
+	}
+
+	huawei_wmi->kbd_available = false;
+	huawei_wmi->pp_dev = NULL;
+
+	if (wmi_has_guid(HWMI_METHOD_GUID)) {
+		huawei_wmi_debugfs_exit(&pdev->dev);
+		huawei_wmi_battery_exit(&pdev->dev);
+		huawei_wmi_fn_lock_exit(&pdev->dev);
+	}
+
+	return err;
 }
 
 static void huawei_wmi_remove(struct platform_device *pdev)
@@ -1438,6 +1533,9 @@ static void huawei_wmi_remove(struct platform_device *pdev)
 
 		guid++;
 	}
+
+	huawei_wmi->kbd_available = false;
+	huawei_wmi->pp_dev = NULL;
 
 	if (wmi_has_guid(HWMI_METHOD_GUID)) {
 		huawei_wmi_debugfs_exit(&pdev->dev);

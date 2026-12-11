@@ -7,7 +7,7 @@
 | Компонент | Решение | Репозиторий / статус |
 |---|---|---|
 | **WMI, подсветка клавиатуры, ALS, вентиляторы, профили, `Fn+R`, камера `F8`** | `honor-dra-0.6` (`huawei-wmi-dra` DKMS + `honor-dra-helper`) + расширение GNOME Quick Settings (`magicbook-kbd@mfthesun`) | В этом репозитории (`honor-dra-0.6/`, `gnome-extension/`) |
-| **Upstream-патчи (`huawei-wmi` + `systemd hwdb`)** | `platform/x86: huawei-wmi` `[PATCH 0/5]` (тачпад `0x283`/`0x2a3`, LED + `stop_timeout`, `Fn+R`, `hwmon`, `platform_profile` + `Fn+P`) + `atkbd 0xf7` | Отправлено в `pdx86/for-next` · [`systemd` PR #45365](https://github.com/systemd/systemd/pull/45365) |
+| **Upstream-патчи (`huawei-wmi` + `systemd hwdb`)** | `platform/x86: huawei-wmi` `[PATCH v2 0/5]` (тачпад `0x283`/`0x2a3`, LED + `stop_timeout`, `Fn+R`, `hwmon`, `platform_profile` + `Fn+P`) + `atkbd 0xf7` | v1 отправлена в `pdx86/for-next`, подготовлена v2 · [`systemd` PR #45365](https://github.com/systemd/systemd/pull/45365) принят в `systemd main` (`b052ce3d933b`) |
 | **Сканер отпечатков `10a5:a921`** | Открытый драйвер `fpca921` + pure-C `SIGFM` (без проприетарных блобов) | [`libfprint` MR !717](https://gitlab.freedesktop.org/libfprint/libfprint/-/merge_requests/717) · [`mfthesun/fpc-a921`](https://github.com/mfthesun/fpc-a921) |
 | **Звук (6 динамиков + гарнитура + DSP)** | Realtek ALC256 (1ee7:204e) DKMS + EasyEffects 8.3.3 (реконструкция Histen/Awinic) + автопереключение Mic2 | [`mfthesun/magicbook-linux-audio`](https://github.com/mfthesun/magicbook-linux-audio) |
 | **Раскладки клавиатуры (`RU` / `EN`)** | Точное соответствие гравировке (Linux XKB + Windows DLL/KLC) | [`mfthesun/magicbook-keyboard-layouts`](https://github.com/mfthesun/magicbook-keyboard-layouts) |
@@ -19,7 +19,7 @@
 - **`honor-dra-0.6/`** (предыдущая `honor-dra-0.5/` сохранена для отката)
   - 3-уровневая подсветка клавиатуры (`platform::kbd_backlight`, `max_brightness = 2`) через `\GKBM`/`\SKBM`, монотонная шкала для GNOME OSD (`0% → 50% (Авто) → 50% (Слабая) → 100% (Сильная)`);
   - сохранение режима (`0/1/2` и `auto`) при сне и пробуждении (`LED_CORE_SUSPENDRESUME`);
-  - управление таймаутом автовыключения (`stop_timeout` через `\GKBT`/`\SKBT`, `0` = не выключать);
+  - управление таймаутом автовыключения (`stop_timeout` через `\GKBT`/`\SKBT`, `0` = не выключать; ввод в секундах или с суффиксами `s`/`m`/`h`/`d`, чтение в формате `30s`);
   - точная таблица авто-подсветки по датчику освещённости (ALS) из Windows `osdservice.exe` (`0–110 лк → 60`, `90–260 лк → 30`, `240+ лк → 0`, шаг 5 с);
   - `hwmon` (`huawei_wmi`: `fan1_input`, `fan2_input` через `\GFNS` `0x0802`);
   - `platform_profile` (`balanced` / `performance` через `0x0E04`/`0x0F04` `\STUB`, интеграция с `power-profiles-daemon` / GNOME);
@@ -28,7 +28,7 @@
 - **`gnome-extension/`** (`magicbook-kbd@mfthesun`, GNOME Shell 45–51)
   - плитка **«Клавиатура»** (скрывает дубль встроенной плитки GNOME): режимы `Авто` (аппаратный `auto_mode` или фоллбэк по датчику освещённости ALS), `Слабая`, `Сильная`, `Выключена` и 5 таймеров автовыключения (`15 с / 30 с / 1 мин / 5 мин / Никогда`);
   - плитка **«Ноутбук»**: живое переключение герцовки (`60 / 120 / 165 Гц`, синхронизация по `MonitorsChanged`), пресеты защиты батареи (`Дом 40–70%`, `Офис 70–90%`, `Поездка 95–100%`, `100%`), режим «Зарядить до 100% один раз» с автовозвратом и обороты вентиляторов в футере;
-  - единый нативный нижний OSD для `F8`, `Fn+R`, `Fn+P`, `Fn+Space` (Авто) и переключения микрофона `Mic1 ↔ Mic2`;
+  - единый нативный нижний OSD для `F8`, `Fn+R`, `Fn+P`, `Fn+Space` (Авто/Слабая/Сильная/Выключена) и переключения микрофона `Mic1 ↔ Mic2`;
   - сохранение в **GSettings** (`org.gnome.shell.extensions.magicbook-kbd`): режим «Авто» подсветки, состояние «Зарядить до 100% один раз» (с исходными порогами) и выбранная герцовка (восстанавливается тихо при входе в систему без модального окна).
 - **`upstream/`**
   - `linux-pdx86/` — патчи для `pdx86/platform-drivers-x86` (`for-next`), проверены `checkpatch.pl --strict`;
