@@ -1,0 +1,33 @@
+From 836aee0177f61672b38c1bb978c8aa33aa829390 Mon Sep 17 00:00:00 2001
+From: Denis Yakovlev <mfthesun@vivaldi.net>
+Date: Thu, 10 Dec 2026 09:20:41 +0300
+Subject: [PATCH v4 3/4] platform/x86: huawei-wmi: add refresh rate toggle key
+
+On the HONOR MagicBook Pro 16 (2024, DRA-XX) pressing Fn+R emits
+HWMI event 0x2a7 to toggle the display refresh rate.
+
+Map 0x2a7 to KEY_REFRESH_RATE_TOGGLE so userspace can switch
+panel refresh rates.
+
+Tested on HONOR MagicBook Pro 16 DRA-XX.
+
+Signed-off-by: Denis Yakovlev <mfthesun@vivaldi.net>
+---
+ drivers/platform/x86/huawei-wmi.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/platform/x86/huawei-wmi.c b/drivers/platform/x86/huawei-wmi.c
+index 19c3bcbf3..2793dd541 100644
+--- a/drivers/platform/x86/huawei-wmi.c
++++ b/drivers/platform/x86/huawei-wmi.c
+@@ -104,6 +104,7 @@ static const struct key_entry huawei_wmi_keymap[] = {
+ 	{ KE_IGNORE, 0x295, { KEY_KBDILLUMUP } },
+ 	/* Touchpad disabled by the EC, see 0x283 */
+ 	{ KE_KEY,    0x2a3, { KEY_TOUCHPAD_OFF } },
++	{ KE_KEY,    0x2a7, { KEY_REFRESH_RATE_TOGGLE } },
+ 	/* Keyboard backlight mode changed by the EC (Fn+Space) */
+ 	{ KE_IGNORE, 0x2b1, { KEY_KBDILLUMTOGGLE } },
+ 	{ KE_IGNORE, 0x2b2, { KEY_KBDILLUMTOGGLE } },
+-- 
+2.53.0
+
