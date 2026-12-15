@@ -61,7 +61,7 @@ v7 полностью передаёт suspend/resume в LED core через `LE
 
 v8 не вмешивается в keyboard EC при suspend/resume; тесты подтвердили сохранение `HIGH`, `OFF` и raw `AUTO` прошивкой. В cover letter добавлена ссылка на v7; `--in-reply-to` для v8 не используется. Серия отправлена через `git send-email` и `smtp.yandex.ru`; все пять писем получили SMTP `250` и опубликованы в `lore.kernel.org`. Cover: `Message-ID: <20261212190600.370177-1-denis@mfthesun.ru>`.
 
-v9 устраняет замечания Ilpo: перестановка probe/remove вынесена в prep-патч, parser и endianness helpers приведены к существующим kernel API, magic offsets/event codes названы. Серия из шести писем подготовлена локально и не отправлена; аппаратные PM-тесты не повторялись, поскольку PM-код не менялся.
+v9 устраняет замечания Ilpo: перестановка probe/remove вынесена в prep-патч, parser и endianness helpers приведены к существующим kernel API, magic offsets/event codes названы. Серия из шести писем подготовлена локально и не отправлена; аппаратные PM-тесты не повторялись, поскольку PM-код не менялся. При отправке через `smtp.yandex.ru` адрес `erenozen@protonmail.com` исключён из `--cc` (сервер `mailsec.protonmail.ch:25` даёт 72h timeout от Яндекса; мейнтейнеры и списки рассылки получают письма без проблем).
 
 ```bash
 git -c credential.helper= \
@@ -76,7 +76,6 @@ git -c credential.helper= \
   --to="Ilpo Järvinen <ilpo.jarvinen@linux.intel.com>" \
   --cc="Ayman Bagabas <ayman.bagabas@gmail.com>" \
   --cc="Guenter Roeck <linux@roeck-us.net>" \
-  --cc="Eren Özen <erenozen@protonmail.com>" \
   --cc="Fuwei Xie <12313607@mail.sustech.edu.cn>" \
   --cc="Nikita Dubrovskih <testname142@gmail.com>" \
   --cc="platform-driver-x86@vger.kernel.org" \
