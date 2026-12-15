@@ -17,9 +17,11 @@ const HW_CHANGED_PATH = `${LED_DIR}/brightness_hw_changed`;
 const AUTO_MODE_PATH = `${LED_DIR}/auto_mode`;
 const STOP_TIMEOUT_PATH = `${LED_DIR}/stop_timeout`;
 const CHARGE_THRESH_PATH = '/sys/devices/platform/huawei-wmi/charge_control_thresholds';
+const FN_LOCK_PATH = '/sys/devices/platform/huawei-wmi/fn_lock_state';
 const OSD_TRIGGER_PATH = '/run/honor-dra-osd';
 
 const IS_RU = GLib.get_language_names().some(l => l.startsWith('ru'));
+const lowerFirst = s => (s ? s[0].toLowerCase() + s.slice(1) : s);
 const STR = IS_RU ? {
     title: 'Клавиатура',
     auto: 'Авто',
@@ -34,7 +36,11 @@ const STR = IS_RU ? {
     secLong: s => `${s} секунд`,
     min: m => `${m} мин`,
     minLong: m => m === 1 ? '1 минута' : `${m} минут`,
-    osdBacklight: mode => `Подсветка: ${mode}`,
+    osdBacklight: mode => `Подсветка: ${lowerFirst(mode)}`,
+    osdTimer: label => `Автовыключение: ${lowerFirst(label)}`,
+    fnLock: 'Fn-Lock',
+    osdFnLockOn: 'Fn-Lock: включён',
+    osdFnLockOff: 'Fn-Lock: выключен',
     magicbookTitle: 'Ноутбук',
     rateHeader: 'Частота экрана',
     hz: r => `${r} Гц`,
@@ -50,10 +56,12 @@ const STR = IS_RU ? {
     batFullShort: '100%',
     topOff: 'Зарядить до 100% один раз',
     topOffShort: '100% (разово)',
+    osdBattery: label => `Батарея: ${lowerFirst(label)}`,
+    osdTopOffOn: 'Батарея: 100% один раз',
     osdTopOffDone: 'Лимит батареи восстановлен',
-    osdPerf: 'Режим: Производительный',
-    osdBal: 'Режим: Сбалансированный',
-    osdSaver: 'Режим: Энергосбережение',
+    osdPerf: 'Режим: производительный',
+    osdBal: 'Режим: сбалансированный',
+    osdSaver: 'Режим: энергосбережение',
     fans: (f1, f2) => (f1 === 0 && f2 === 0)
         ? 'Вентиляторы: выключены'
         : `Вентиляторы: ${f1} и ${f2} об/мин`,
@@ -74,6 +82,10 @@ const STR = IS_RU ? {
     min: m => `${m} min`,
     minLong: m => m === 1 ? '1 minute' : `${m} minutes`,
     osdBacklight: mode => `Backlight: ${mode}`,
+    osdTimer: label => `Auto-off: ${label}`,
+    fnLock: 'Fn-Lock',
+    osdFnLockOn: 'Fn-Lock: On',
+    osdFnLockOff: 'Fn-Lock: Off',
     magicbookTitle: 'Laptop',
     rateHeader: 'Refresh rate',
     hz: r => `${r} Hz`,
@@ -89,6 +101,8 @@ const STR = IS_RU ? {
     batFullShort: '100%',
     topOff: 'Top off to 100% once',
     topOffShort: '100% (once)',
+    osdBattery: label => `Battery: ${label}`,
+    osdTopOffOn: 'Battery: 100% once',
     osdTopOffDone: 'Battery limit restored',
     osdPerf: 'Mode: Performance',
     osdBal: 'Mode: Balanced',
@@ -274,6 +288,16 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         this.menu.addMenuItem(this._timerSeparator);
         this.menu.addMenuItem(this._timerSection);
 
+        // Section 3: Fn-Lock
+        this._fnLockSeparator = new PopupMenu.PopupSeparatorMenuItem();
+        this._fnLockItem = new PopupMenu.PopupSwitchMenuItem(STR.fnLock, false);
+        this._fnLockItem.connect('toggled', (_item, state) => {
+            if (!this._syncing)
+                this._setFnLock(state);
+        });
+        this.menu.addMenuItem(this._fnLockSeparator);
+        this.menu.addMenuItem(this._fnLockItem);
+
         // Quick toggle on left click: ON <-> OFF
         this.connect('clicked', () => {
             if (this._syncing)
@@ -383,31 +407,48 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
     _setMode(mode) {
         const maxB = readInt(MAX_BRIGHTNESS_PATH, 2);
         const lowB = maxB >= 10 ? 4 : 1;
+        let ok = false;
+        let osdLabel = STR.offLong;
         if (mode === 'auto') {
             this._lastActiveMode = 'auto';
+            osdLabel = STR.autoShort;
             if (fileExists(AUTO_MODE_PATH)) {
                 this._stopUserspaceAuto();
-                this._writeSafe(AUTO_MODE_PATH, 1);
+                ok = this._writeSafe(AUTO_MODE_PATH, 1);
             } else {
                 this._startUserspaceAuto();
                 this._sync();
+                ok = true;
             }
         } else if (mode === 'low') {
             this._stopUserspaceAuto();
             this._lastActiveMode = 'low';
-            this._writeSafe(BRIGHTNESS_PATH, lowB);
+            osdLabel = STR.low;
+            ok = this._writeSafe(BRIGHTNESS_PATH, lowB);
         } else if (mode === 'high') {
             this._stopUserspaceAuto();
             this._lastActiveMode = 'high';
-            this._writeSafe(BRIGHTNESS_PATH, maxB);
+            osdLabel = STR.high;
+            ok = this._writeSafe(BRIGHTNESS_PATH, maxB);
         } else {
             this._stopUserspaceAuto();
-            this._writeSafe(BRIGHTNESS_PATH, 0);
+            ok = this._writeSafe(BRIGHTNESS_PATH, 0);
         }
+        if (ok)
+            showOsd('keyboard-brightness-symbolic', STR.osdBacklight(osdLabel));
     }
 
     _setTimeout(seconds) {
-        this._writeSafe(STOP_TIMEOUT_PATH, seconds);
+        if (this._writeSafe(STOP_TIMEOUT_PATH, seconds)) {
+            const match = TIMEOUT_OPTIONS.find(o => o.seconds === seconds);
+            const label = match ? match.label : (seconds === 0 ? STR.never : STR.sec(seconds));
+            showOsd('preferences-system-time-symbolic', STR.osdTimer(label));
+        }
+    }
+
+    _setFnLock(enable) {
+        if (this._writeSafe(FN_LOCK_PATH, enable ? 1 : 0))
+            showOsd('input-keyboard-symbolic', enable ? STR.osdFnLockOn : STR.osdFnLockOff);
     }
 
     _formatTimeoutShort(seconds) {
@@ -423,10 +464,15 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
             const hasHwAuto = fileExists(AUTO_MODE_PATH);
             const hasAuto = hasHwAuto || this._alsSensor !== null;
             const hasTimeout = fileExists(STOP_TIMEOUT_PATH);
+            const hasFnLock = fileExists(FN_LOCK_PATH);
 
             this._autoItem.visible = hasAuto;
             this._timerSeparator.visible = hasTimeout;
             this._timerSection.actor.visible = hasTimeout;
+            this._fnLockSeparator.visible = hasFnLock;
+            this._fnLockItem.visible = hasFnLock;
+            if (hasFnLock)
+                this._fnLockItem.setToggleState(readInt(FN_LOCK_PATH, 0) === 1);
 
             const autoOn = hasHwAuto
                 ? readInt(AUTO_MODE_PATH, 0) === 1
@@ -562,6 +608,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         });
 
         this._restoreTopOffState();
+        this._restoreBatteryPreset();
         this._syncBattery();
         this._syncDisplay();
         this._syncFans();
@@ -645,13 +692,66 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         }
     }
 
+    _disableUpowerChargeThreshold(onDone = null) {
+        Gio.DBus.system.call(
+            'org.freedesktop.UPower',
+            '/org/freedesktop/UPower/devices/battery_BAT0',
+            'org.freedesktop.UPower.Device',
+            'EnableChargeThreshold',
+            new GLib.Variant('(b)', [false]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (_conn, res) => {
+                try {
+                    Gio.DBus.system.call_finish(res);
+                } catch {
+                    // Ignore if UPower threshold control is unavailable
+                }
+                if (onDone)
+                    onDone();
+            }
+        );
+    }
+
+    _saveBatteryPreset(start, end) {
+        if (!this._settings)
+            return;
+        this._settings.set_int('charge-start-threshold', start);
+        this._settings.set_int('charge-end-threshold', end);
+    }
+
+    _restoreBatteryPreset() {
+        if (this._toppingOff || !this._settings)
+            return;
+        const savedStart = this._settings.get_int('charge-start-threshold');
+        const savedEnd = this._settings.get_int('charge-end-threshold');
+        if (savedStart < 0 || savedEnd <= 0 || savedEnd > 100)
+            return;
+        const raw = readText(CHARGE_THRESH_PATH, '');
+        const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
+        const curStart = parts[0];
+        const curEnd = parts[1];
+        if (curStart !== savedStart || curEnd !== savedEnd) {
+            this._disableUpowerChargeThreshold(() => {
+                this._writeThresholds(savedStart, savedEnd);
+                this._syncBattery();
+            });
+        }
+    }
+
     _setBatteryPreset(preset) {
         this._stopTopOffWatch();
         this._toppingOff = false;
         this._savedThresholds = null;
         this._saveTopOffState(false);
-        this._writeThresholds(preset.start, preset.end);
-        this._syncBattery();
+        this._saveBatteryPreset(preset.start, preset.end);
+        this._disableUpowerChargeThreshold(() => {
+            if (this._writeThresholds(preset.start, preset.end))
+                showOsd('battery-good-symbolic', STR.osdBattery(preset.label));
+            this._syncBattery();
+        });
     }
 
     _saveTopOffState(active, start = -1, end = -1) {
@@ -746,6 +846,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
             this._toppingOff = true;
             this._saveTopOffState(true, start, end);
             this._startTopOffWatch();
+            showOsd('battery-full-charging-symbolic', STR.osdTopOffOn);
             this._syncBattery();
         } else {
             this._stopTopOffWatch();
@@ -754,7 +855,8 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
             if (this._savedThresholds) {
                 const [s, e] = this._savedThresholds;
                 this._savedThresholds = null;
-                this._writeThresholds(s, e);
+                if (this._writeThresholds(s, e))
+                    showOsd('battery-good-symbolic', STR.osdTopOffDone);
             }
             this._syncBattery();
         }
@@ -1002,6 +1104,14 @@ export default class MagicBookKbdExtension extends Extension {
         this._lastProfile = null;
         this._ppMonitorId = 0;
         this._initPowerProfileOsd();
+
+        this._origShowAll = Main.osdWindowManager.showAll;
+        Main.osdWindowManager.showAll = (icon, label, level, maxLevel) => {
+            const iconStr = icon?.to_string?.() ?? '';
+            if (iconStr.includes('keyboard-brightness') && !label && level !== undefined && level !== null)
+                return;
+            return this._origShowAll.call(Main.osdWindowManager, icon, label, level, maxLevel);
+        };
     }
 
     _watchOsdFile(path) {
@@ -1072,6 +1182,10 @@ export default class MagicBookKbdExtension extends Extension {
     }
 
     disable() {
+        if (this._origShowAll) {
+            Main.osdWindowManager.showAll = this._origShowAll;
+            this._origShowAll = null;
+        }
         if (this._ppMonitorId) {
             Gio.DBus.system.signal_unsubscribe(this._ppMonitorId);
             this._ppMonitorId = 0;

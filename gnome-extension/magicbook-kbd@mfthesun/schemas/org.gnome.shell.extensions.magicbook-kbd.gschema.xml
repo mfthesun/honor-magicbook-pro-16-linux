@@ -21,5 +21,13 @@
       <default>0</default>
       <summary>Preferred internal display refresh rate in Hz (0 to leave unchanged)</summary>
     </key>
+    <key name="charge-start-threshold" type="i">
+      <default>-1</default>
+      <summary>Saved battery charge start threshold (-1 to leave unchanged)</summary>
+    </key>
+    <key name="charge-end-threshold" type="i">
+      <default>-1</default>
+      <summary>Saved battery charge end threshold (-1 to leave unchanged)</summary>
+    </key>
   </schema>
 </schemalist>

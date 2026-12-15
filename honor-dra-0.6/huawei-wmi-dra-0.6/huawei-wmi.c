@@ -1016,14 +1016,13 @@ static int huawei_wmi_fn_lock_get(int *on)
 	u8 ret[0x100] = { 0 };
 	int err, i;
 
-	/* Newer models: use direct ACPI \GFRS method */
-	if (acpi_has_method(NULL, "\\GFRS"))
-		return huawei_acpi_fn_lock_get(on);
-
-	/* WMI fallback */
 	err = huawei_wmi_cmd(FN_LOCK_GET, ret, 0x100);
-	if (err)
+	if (err) {
+		/* Fallback for models where WMI FN_LOCK_GET fails */
+		if (acpi_has_method(NULL, "\\GFRS"))
+			return huawei_acpi_fn_lock_get(on);
 		return err;
+	}
 
 	/* Find the first non-zero value. Return status is ignored. */
 	i = 1;
@@ -1038,16 +1037,16 @@ static int huawei_wmi_fn_lock_get(int *on)
 static int huawei_wmi_fn_lock_set(int on)
 {
 	union hwmi_arg arg;
+	int err;
 
-	/* Newer models: use direct ACPI \SFRS method */
-	if (acpi_has_method(NULL, "\\SFRS"))
-		return huawei_acpi_fn_lock_set(on);
-
-	/* WMI fallback */
 	arg.cmd = FN_LOCK_SET;
 	arg.args[2] = on + 1; // 0 undefined, 1 off, 2 on.
 
-	return huawei_wmi_cmd(arg.cmd, NULL, 0);
+	err = huawei_wmi_cmd(arg.cmd, NULL, 0);
+	if (err && acpi_has_method(NULL, "\\SFRS"))
+		return huawei_acpi_fn_lock_set(on);
+
+	return err;
 }
 
 static ssize_t fn_lock_state_show(struct device *dev,
