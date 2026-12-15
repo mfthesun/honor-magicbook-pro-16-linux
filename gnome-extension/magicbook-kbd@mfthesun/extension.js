@@ -3,6 +3,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import St from 'gi://St';
 import UPower from 'gi://UPowerGlib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -192,6 +193,12 @@ function showOsd(iconName, label) {
     }
 }
 
+function enableAllMouseButtons(toggle) {
+    const mainButton = toggle._box?.get_first_child();
+    if (mainButton)
+        mainButton.button_mask = St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE;
+}
+
 function listSubdirs(dirPath) {
     const dirs = [];
     try {
@@ -241,12 +248,14 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         super._init({
             title: STR.title,
             iconName: 'input-keyboard-symbolic',
-            toggleMode: true,
+            toggleMode: false,
         });
+        enableAllMouseButtons(this);
 
         this._settings = settings ?? null;
 
         this._lastActiveMode = 'auto';
+        this._currentModeKey = 'off';
         this._lastHwMode = null;
         this._userspaceAuto = false;
         this._alsSensor = findAlsSensor();
@@ -298,17 +307,17 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
         this.menu.addMenuItem(this._fnLockSeparator);
         this.menu.addMenuItem(this._fnLockItem);
 
-        // Quick toggle on left click: ON <-> OFF
-        this.connect('clicked', () => {
+        // Click actions: LMB cycles backlight mode, RMB cycles auto-off timer, MMB toggles Fn-Lock
+        this.connect('clicked', (_actor, button) => {
             if (this._syncing)
                 return;
-            if (this.checked) {
-                this._setMode('off');
+            if (button === 3) {
+                this._cycleTimeout();
+            } else if (button === 2) {
+                if (fileExists(FN_LOCK_PATH))
+                    this._setFnLock(readInt(FN_LOCK_PATH, 0) !== 1);
             } else {
-                const canAuto = fileExists(AUTO_MODE_PATH) || this._alsSensor !== null;
-                const target = (this._lastActiveMode === 'auto' && !canAuto)
-                    ? 'low' : this._lastActiveMode;
-                this._setMode(target);
+                this._cycleMode();
             }
         });
 
@@ -451,6 +460,23 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
             showOsd('input-keyboard-symbolic', enable ? STR.osdFnLockOn : STR.osdFnLockOff);
     }
 
+    _cycleMode() {
+        const canAuto = fileExists(AUTO_MODE_PATH) || this._alsSensor !== null;
+        const order = canAuto ? ['auto', 'low', 'high', 'off'] : ['low', 'high', 'off'];
+        const idx = order.indexOf(this._currentModeKey);
+        const next = order[(idx + 1) % order.length];
+        this._setMode(next);
+    }
+
+    _cycleTimeout() {
+        if (!fileExists(STOP_TIMEOUT_PATH))
+            return;
+        const cur = parseTimeoutSeconds(readText(STOP_TIMEOUT_PATH, ''));
+        const idx = TIMEOUT_OPTIONS.findIndex(o => o.seconds === cur);
+        const next = TIMEOUT_OPTIONS[(idx + 1) % TIMEOUT_OPTIONS.length];
+        this._setTimeout(next.seconds);
+    }
+
     _formatTimeoutShort(seconds) {
         const match = TIMEOUT_OPTIONS.find(o => o.seconds === seconds);
         if (match)
@@ -502,6 +528,7 @@ class MagicBookKbdToggle extends QuickSettings.QuickMenuToggle {
                 showOsd('keyboard-brightness-symbolic',
                     STR.osdBacklight(modeKey === 'off' ? STR.offLong : modeText));
             this._lastHwMode = modeKey;
+            this._currentModeKey = modeKey;
 
             this.checked = modeKey !== 'off';
 
@@ -546,9 +573,11 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
             iconName: 'computer-symbolic',
             toggleMode: false,
         });
+        enableAllMouseButtons(this);
 
         this._settings = settings ?? null;
         this._rateRestored = false;
+        this._displayState = null;
 
         this._permNotified = false;
         this._rateText = '';
@@ -594,7 +623,17 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         this.menu.addMenuItem(this._fanSeparator);
         this.menu.addMenuItem(this._fanItem);
 
-        this.connect('clicked', () => this.menu.open());
+        // Click actions: LMB cycles battery preset, RMB cycles refresh rate, MMB toggles one-time 100%
+        this.connect('clicked', (_actor, button) => {
+            if (button === 3) {
+                this._cycleRefreshRate();
+            } else if (button === 2) {
+                if (fileExists(CHARGE_THRESH_PATH))
+                    this._setTopOff(!this._toppingOff);
+            } else {
+                this._cycleBatteryPreset();
+            }
+        });
 
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
             if (isOpen) {
@@ -754,6 +793,25 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         });
     }
 
+    _cycleBatteryPreset() {
+        if (!fileExists(CHARGE_THRESH_PATH))
+            return;
+        const raw = readText(CHARGE_THRESH_PATH, '');
+        const parts = raw.split(/\s+/).map(n => parseInt(n, 10));
+        const idx = BATTERY_PRESETS.findIndex(p => p.start === parts[0] && p.end === parts[1]);
+        const next = BATTERY_PRESETS[(idx + 1) % BATTERY_PRESETS.length];
+        this._setBatteryPreset(next);
+    }
+
+    _cycleRefreshRate() {
+        if (!this._displayState || this._displayState.candidates.length < 2)
+            return;
+        const {serial, logicalMonitors, currentModes, targetConn, candidates, curId} = this._displayState;
+        const idx = candidates.findIndex(c => c.id === curId);
+        const next = candidates[(idx + 1) % candidates.length];
+        this._applyRefreshRate(serial, logicalMonitors, currentModes, targetConn, next);
+    }
+
     _saveTopOffState(active, start = -1, end = -1) {
         if (!this._settings)
             return;
@@ -879,6 +937,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
                     const [serial, monitors, logicalMonitors] = reply.deepUnpack();
                     this._populateDisplayMenu(serial, monitors, logicalMonitors);
                 } catch {
+                    this._displayState = null;
                     this._rateSeparator.visible = false;
                     this._rateSection.actor.visible = false;
                 }
@@ -888,6 +947,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
 
     _populateDisplayMenu(serial, monitors, logicalMonitors) {
         if (!monitors || monitors.length === 0) {
+            this._displayState = null;
             this._rateSeparator.visible = false;
             this._rateSection.actor.visible = false;
             return;
@@ -913,6 +973,7 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
 
         const curMode = targetMon[1].find(isCurrent);
         if (!curMode) {
+            this._displayState = null;
             this._rateSeparator.visible = false;
             this._rateSection.actor.visible = false;
             return;
@@ -949,8 +1010,12 @@ class MagicBookControlToggle extends QuickSettings.QuickMenuToggle {
         this._rateText = STR.hz(curHz);
         this._updateSubtitle();
 
-        if (!showRates)
+        if (!showRates) {
+            this._displayState = null;
             return;
+        }
+
+        this._displayState = {serial, logicalMonitors, currentModes, targetConn, candidates, curId};
 
         if (!this._rateRestored) {
             this._rateRestored = true;
