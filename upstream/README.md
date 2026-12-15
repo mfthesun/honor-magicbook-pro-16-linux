@@ -1,33 +1,37 @@
 # Upstream-патчсет для HONOR MagicBook Pro 16 (2024, DRA-XX)
 
-v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 отправлена: 2026-12-12. v4 отправлена: 2026-12-12. v5 отправлена: 2026-12-12. v6 отправлена: 2026-12-12. v7 отправлена: 2026-12-12. v8 отправлена: 2026-12-12.
+v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 отправлена: 2026-12-12. v4 отправлена: 2026-12-12. v5 отправлена: 2026-12-12. v6 отправлена: 2026-12-12. v7 отправлена: 2026-12-12. v8 отправлена: 2026-12-12. v9 подготовлена локально и не отправлена.
 
 ## 1. Linux kernel (`pdx86/platform-drivers-x86`, ветка `for-next`)
 
 Каталог: `linux-pdx86/`
 
-1. **`v8-0001-platform-x86-huawei-wmi-add-touchpad-toggle-keys.patch`**
+1. **`v9-0001-platform-x86-huawei-wmi-reorder-probe-and-error-cleanup.patch`**
+   - Отдельный prep-патч: инициализирует существующие функции до установки WMI notify handlers и делает probe/remove cleanup симметричным.
+
+2. **`v9-0002-platform-x86-huawei-wmi-add-touchpad-toggle-keys.patch`**
    - Маппит WMI-коды клавиши тачпада (`F3`) `0x283` → `KEY_TOUCHPAD_ON` и `0x2a3` → `KEY_TOUCHPAD_OFF`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
-2. **`v8-0002-platform-x86-huawei-wmi-add-keyboard-backlight-LED-a.patch`**
+3. **`v9-0003-platform-x86-huawei-wmi-add-keyboard-backlight-LED-and-timeout.patch`**
    - Регистрирует LED `platform::kbd_backlight` (`max_brightness = 2`: `0=off`, `1=low`, `2=high`) с `LED_BRIGHT_HW_CHANGED` через `\GKBM (0x1306)` / `\SKBM (0x1406)` и событиями `0x2b1–0x2b4` (`Fn+Space`).
    - Не использует PM callbacks или `LED_CORE_SUSPENDRESUME`: состояние keyboard EC не изменяется при suspend/resume. Прошивка сама сохраняет `HIGH`, `OFF` и raw `AUTO`.
    - WMI-обработчик только отправляет `brightness_hw_changed` и не меняет `led_access` или кэш `kbd_cdev.brightness`. Raw `AUTO`/ALS остаются вне upstream-серии.
-   - Добавляет совместимый с Dell `stop_timeout` (`\GKBT 0x1206` / `\SKBT 0x1106`): ввод `0..65535` секунд с суффиксами `s`/`m`/`h`/`d`, вывод с суффиксом `s`; документация `Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi`.
-   - Инициализирует подсистемы до установки WMI notify handlers и откатывает handlers и подсистемы при ошибке probing.
+   - Добавляет совместимый с Dell `stop_timeout` (`\GKBT 0x1206` / `\SKBT 0x1106`): ввод `0..65535` секунд с суффиксами `s`/`m`/`h`, вывод с суффиксом `s`; документация `Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi`.
+   - Использует именованные offsets/event codes, endianness helpers и `sscanf` со строгой проверкой trailing input. Parser прошёл 20 valid/invalid тестов.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 checks** (1 ожидаемое предупреждение про добавление нового файла ABI и `MAINTAINERS`).
    - Сборка конечной серии `huawei-wmi.o` на `pdx86/for-next` (`651456dcd`): без ошибок.
-   - Проверено на DRA-XX: режимы `0/1/2`, `stop_timeout`, отклонение неверных значений, быстрые записи brightness перед suspend, сохранение `HIGH`, `OFF` и raw `AUTO` (`0x10`) после resume.
+   - Неизменное PM-поведение ранее проверено на DRA-XX: режимы `0/1/2`, `stop_timeout`, быстрые записи brightness перед suspend, сохранение `HIGH`, `OFF` и raw `AUTO` (`0x10`) после resume.
 
-3. **`v8-0003-platform-x86-huawei-wmi-add-refresh-rate-toggle-key.patch`**
+4. **`v9-0004-platform-x86-huawei-wmi-add-refresh-rate-toggle-key.patch`**
    - Маппит `0x2a7` (`Fn+R`) → `KEY_REFRESH_RATE_TOGGLE`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
-4. **`v8-0004-hwmon-honor-fmi-add-DRA-XX-fan-support.patch`**
+5. **`v9-0005-hwmon-honor-fmi-add-DRA-XX-fan-support.patch`**
    - Добавляет DRA-XX в существующий `drivers/hwmon/honor-fmi.c` с прямым ACPI `\GFNS`, общим с FMI-XX.
    - Обновляет `Documentation/hwmon/honor-fmi.rst`: DRA-XX добавлен в список поддерживаемых систем, описание охватывает FMI-XX и DRA-XX.
    - Сохраняет имя `honor_fmi`, не добавляет отдельный transport и не создаёт конкурирующий `huawei_wmi` hwmon ABI.
+   - Содержит `Acked-by: Guenter Roeck <linux@roeck-us.net>`, полученный для неизменного патча.
    - Проверено на DRA-XX: `fan1_input=1560`, `fan2_input=1320` RPM.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
@@ -45,7 +49,7 @@ v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 о�
 
 ## 3. Отправка
 
-### Ядро (`pdx86/for-next`, v6: `v8-0000-cover-letter.patch` + `v8-0001–0004`)
+### Ядро (`pdx86/for-next`, v9: `v9-0000-cover-letter.patch` + `v9-0001–0005`)
 
 v1 отправлена через `smtp.vivaldi.net` (`Message-ID: <20261210184549.20798-1-mfthesun@vivaldi.net>`). v2 отправлена в исходный тред 11.12.2026 (`Message-ID: <20261211201436.79072-1-mfthesun@vivaldi.net>`); все шесть писем получили SMTP `250`. v3 отправлена 12.12.2026 (`Message-ID: <20261211223404.113450-1-mfthesun@vivaldi.net>`); все пять писем получили SMTP `250`. Cover letter v4 отправлен 12.12.2026 (`Message-ID: <20261212080021.182584-1-mfthesun@vivaldi.net>`); он и patch 1/4 получили SMTP `250`, а patches 2/4–4/4 подтверждены в Webmail «Отправленные» после SMTP rate limit.
 
@@ -56,6 +60,8 @@ v6 использует публичный LED suspend/resume API и устра�
 v7 полностью передаёт suspend/resume в LED core через `LED_CORE_SUSPENDRESUME` и удаляет custom PM/raw EC replay. В cover letter добавлена ссылка на v6; `--in-reply-to` для v7 не используется. Серия отправлена через `git send-email` и `smtp.yandex.ru`; все пять писем получили SMTP `250` и опубликованы в `lore.kernel.org`. Cover: `Message-ID: <20261212180843.352993-1-denis@mfthesun.ru>`.
 
 v8 не вмешивается в keyboard EC при suspend/resume; тесты подтвердили сохранение `HIGH`, `OFF` и raw `AUTO` прошивкой. В cover letter добавлена ссылка на v7; `--in-reply-to` для v8 не используется. Серия отправлена через `git send-email` и `smtp.yandex.ru`; все пять писем получили SMTP `250` и опубликованы в `lore.kernel.org`. Cover: `Message-ID: <20261212190600.370177-1-denis@mfthesun.ru>`.
+
+v9 устраняет замечания Ilpo: перестановка probe/remove вынесена в prep-патч, parser и endianness helpers приведены к существующим kernel API, magic offsets/event codes названы. Серия из шести писем подготовлена локально и не отправлена; аппаратные PM-тесты не повторялись, поскольку PM-код не менялся.
 
 ```bash
 git -c credential.helper= \
@@ -76,7 +82,7 @@ git -c credential.helper= \
   --cc="platform-driver-x86@vger.kernel.org" \
   --cc="linux-hwmon@vger.kernel.org" \
   --cc="linux-kernel@vger.kernel.org" \
-  upstream/linux-pdx86/v8-*.patch
+  upstream/linux-pdx86/v9-*.patch
 ```
 
 ### `systemd` (`hwdb.d/60-keyboard.hwdb`)
