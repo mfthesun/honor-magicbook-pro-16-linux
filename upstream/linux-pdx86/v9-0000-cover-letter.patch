@@ -1,4 +1,4 @@
-From 19c1b16f9594af19cd0954cb8c6f0dbf8c176afa Mon Sep 17 00:00:00 2001
+From 13245dd9fcff5df7662df43ae9b9ca4cf2da2832 Mon Sep 17 00:00:00 2001
 From: Denis Yakovlev <mfthesun@vivaldi.net>
 Date: Tue, 15 Dec 2026 00:57:14 +0300
 Subject: [PATCH v9 0/5] platform/x86: huawei-wmi: HONOR MagicBook Pro 16
@@ -25,6 +25,8 @@ Changes in v9:
   trailing-input validation and reject the unreachable day suffix.
 - Add the required includes, remove unnecessary initializations and use
   longer brightness variable names.
+- Set LED_RETAIN_AT_SHUTDOWN on platform::kbd_backlight so shutdown/unbind
+  leaves the EC backlight state untouched.
 
 Changes in v8:
 - Drop LED_CORE_SUSPENDRESUME and leave the keyboard EC state untouched

@@ -1,6 +1,6 @@
 # Upstream-патчсет для HONOR MagicBook Pro 16 (2024, DRA-XX)
 
-v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 отправлена: 2026-12-12. v4 отправлена: 2026-12-12. v5 отправлена: 2026-12-12. v6 отправлена: 2026-12-12. v7 отправлена: 2026-12-12. v8 отправлена: 2026-12-12. v9 подготовлена локально и не отправлена.
+v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 отправлена: 2026-12-12. v4 отправлена: 2026-12-12. v5 отправлена: 2026-12-12. v6 отправлена: 2026-12-12. v7 отправлена: 2026-12-12. v8 отправлена: 2026-12-12. v9 отправлена: 2026-12-16.
 
 ## 1. Linux kernel (`pdx86/platform-drivers-x86`, ветка `for-next`)
 
@@ -14,7 +14,7 @@ v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 о�
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
 3. **`v9-0003-platform-x86-huawei-wmi-add-keyboard-backlight-LED-and-timeout.patch`**
-   - Регистрирует LED `platform::kbd_backlight` (`max_brightness = 2`: `0=off`, `1=low`, `2=high`) с `LED_BRIGHT_HW_CHANGED` через `\GKBM (0x1306)` / `\SKBM (0x1406)` и событиями `0x2b1–0x2b4` (`Fn+Space`).
+   - Регистрирует LED `platform::kbd_backlight` (`max_brightness = 2`: `0=off`, `1=low`, `2=high`) с `LED_BRIGHT_HW_CHANGED | LED_RETAIN_AT_SHUTDOWN` через `\GKBM (0x1306)` / `\SKBM (0x1406)` и событиями `0x2b1–0x2b4` (`Fn+Space`).
    - Не использует PM callbacks или `LED_CORE_SUSPENDRESUME`: состояние keyboard EC не изменяется при suspend/resume. Прошивка сама сохраняет `HIGH`, `OFF` и raw `AUTO`.
    - WMI-обработчик только отправляет `brightness_hw_changed` и не меняет `led_access` или кэш `kbd_cdev.brightness`. Raw `AUTO`/ALS остаются вне upstream-серии.
    - Добавляет совместимый с Dell `stop_timeout` (`\GKBT 0x1206` / `\SKBT 0x1106`): ввод `0..65535` секунд с суффиксами `s`/`m`/`h`, вывод с суффиксом `s`; документация `Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi`.
@@ -61,7 +61,7 @@ v7 полностью передаёт suspend/resume в LED core через `LE
 
 v8 не вмешивается в keyboard EC при suspend/resume; тесты подтвердили сохранение `HIGH`, `OFF` и raw `AUTO` прошивкой. В cover letter добавлена ссылка на v7; `--in-reply-to` для v8 не используется. Серия отправлена через `git send-email` и `smtp.yandex.ru`; все пять писем получили SMTP `250` и опубликованы в `lore.kernel.org`. Cover: `Message-ID: <20261212190600.370177-1-denis@mfthesun.ru>`.
 
-v9 устраняет замечания Ilpo: перестановка probe/remove вынесена в prep-патч, parser и endianness helpers приведены к существующим kernel API, magic offsets/event codes названы. Серия из шести писем подготовлена локально и не отправлена; аппаратные PM-тесты не повторялись, поскольку PM-код не менялся. При отправке через `smtp.yandex.ru` адрес `erenozen@protonmail.com` исключён из `--cc` (сервер `mailsec.protonmail.ch:25` даёт 72h timeout от Яндекса; мейнтейнеры и списки рассылки получают письма без проблем).
+v9 устраняет замечания Ilpo: перестановка probe/remove вынесена в prep-патч, parser и endianness helpers приведены к существующим kernel API, magic offsets/event codes названы, добавлен `LED_RETAIN_AT_SHUTDOWN`. Серия из шести писем отправлена 16.12.2026 через `git send-email` и `smtp.yandex.ru`; все шесть писем получили SMTP `250`. Cover: `Message-ID: <20261216053053.22756-1-denis@mfthesun.ru>`. При отправке через `smtp.yandex.ru` адрес `erenozen@protonmail.com` исключён из `--cc` (сервер `mailsec.protonmail.ch:25` даёт 72h timeout от Яндекса; мейнтейнеры и списки рассылки получают письма без проблем).
 
 ```bash
 git -c credential.helper= \
