@@ -1,6 +1,6 @@
 # Upstream-патчсет для HONOR MagicBook Pro 16 (2024, DRA-XX)
 
-v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 отправлена: 2026-12-12. v4 отправлена: 2026-12-12. v5 отправлена: 2026-12-12. v6 отправлена: 2026-12-12. v7 отправлена: 2026-12-12. v8 отправлена: 2026-12-12. v9 отправлена: 2026-12-16.
+v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 отправлена: 2026-12-12. v4 отправлена: 2026-12-12. v5 отправлена: 2026-12-12. v6 отправлена: 2026-12-12. v7 отправлена: 2026-12-12. v8 отправлена: 2026-12-12. v9 отправлена: 2026-12-16. v10 отправлена: 2026-12-16.
 
 ## 1. Linux kernel (`pdx86/platform-drivers-x86`, ветка `for-next`)
 
@@ -62,6 +62,8 @@ v7 полностью передаёт suspend/resume в LED core через `LE
 v8 не вмешивается в keyboard EC при suspend/resume; тесты подтвердили сохранение `HIGH`, `OFF` и raw `AUTO` прошивкой. В cover letter добавлена ссылка на v7; `--in-reply-to` для v8 не используется. Серия отправлена через `git send-email` и `smtp.yandex.ru`; все пять писем получили SMTP `250` и опубликованы в `lore.kernel.org`. Cover: `Message-ID: <20261212190600.370177-1-denis@mfthesun.ru>`.
 
 v9 устраняет замечания Ilpo: перестановка probe/remove вынесена в prep-патч, parser и endianness helpers приведены к существующим kernel API, magic offsets/event codes названы, добавлен `LED_RETAIN_AT_SHUTDOWN`. Серия из шести писем отправлена 16.12.2026 через `git send-email` и `smtp.yandex.ru`; все шесть писем получили SMTP `250`. Cover: `Message-ID: <20261216053053.22756-1-denis@mfthesun.ru>`. При отправке через `smtp.yandex.ru` адрес `erenozen@protonmail.com` исключён из `--cc` (сервер `mailsec.protonmail.ch:25` даёт 72h timeout от Яндекса; мейнтейнеры и списки рассылки получают письма без проблем).
+
+v10 перебазирована на свежий `pdx86/for-next` (`e3a6a03b2eae`, включая коммит Cian Ruane `9568b9489`), переиспользует `HWMI_BUF_SIZE`, `kbd_cdev` и `huawei_wmi_kbd_backlight_setup()` (закрывая комментарий Ilpo про `0x100`), а также кэширует `has_method_guid` в `huawei_wmi_probe()` по замечанию Sashiko к `v9 1/5`. Серия из шести писем отправлена 16.12.2026 через `git send-email` и `smtp.yandex.ru` (в `--cc` добавлен `cian.ruane1@gmail.com`); все шесть писем получили SMTP `250`. Cover: `Message-ID: <20261216134211.61142-1-denis@mfthesun.ru>`.
 
 ```bash
 git -c credential.helper= \
