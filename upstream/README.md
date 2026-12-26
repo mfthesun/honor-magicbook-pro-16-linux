@@ -6,28 +6,29 @@ v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 о�
 
 Каталог: `linux-pdx86/`
 
-1. **`v9-0001-platform-x86-huawei-wmi-reorder-probe-and-error-cleanup.patch`**
-   - Отдельный prep-патч: инициализирует существующие функции до установки WMI notify handlers и делает probe/remove cleanup симметричным.
+1. **`v10-0001-platform-x86-huawei-wmi-reorder-probe-and-error-.patch`**
+   - Отдельный prep-патч: инициализирует существующие функции до установки WMI notify handlers, делает probe/remove cleanup симметричным и кэширует `has_method_guid` в `huawei_wmi_probe()`.
 
-2. **`v9-0002-platform-x86-huawei-wmi-add-touchpad-toggle-keys.patch`**
+2. **`v10-0002-platform-x86-huawei-wmi-add-touchpad-toggle-keys.patch`**
    - Маппит WMI-коды клавиши тачпада (`F3`) `0x283` → `KEY_TOUCHPAD_ON` и `0x2a3` → `KEY_TOUCHPAD_OFF`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
-3. **`v9-0003-platform-x86-huawei-wmi-add-keyboard-backlight-LED-and-timeout.patch`**
+3. **`v10-0003-platform-x86-huawei-wmi-add-keyboard-backlight-L.patch`**
    - Регистрирует LED `platform::kbd_backlight` (`max_brightness = 2`: `0=off`, `1=low`, `2=high`) с `LED_BRIGHT_HW_CHANGED | LED_RETAIN_AT_SHUTDOWN` через `\GKBM (0x1306)` / `\SKBM (0x1406)` и событиями `0x2b1–0x2b4` (`Fn+Space`).
+   - Перебазирована поверх `9568b9489`: переиспользует `HWMI_BUF_SIZE`, `kbd_cdev` и `huawei_wmi_kbd_backlight_setup()`.
    - Не использует PM callbacks или `LED_CORE_SUSPENDRESUME`: состояние keyboard EC не изменяется при suspend/resume. Прошивка сама сохраняет `HIGH`, `OFF` и raw `AUTO`.
    - WMI-обработчик только отправляет `brightness_hw_changed` и не меняет `led_access` или кэш `kbd_cdev.brightness`. Raw `AUTO`/ALS остаются вне upstream-серии.
    - Добавляет совместимый с Dell `stop_timeout` (`\GKBT 0x1206` / `\SKBT 0x1106`): ввод `0..65535` секунд с суффиксами `s`/`m`/`h`, вывод с суффиксом `s`; документация `Documentation/ABI/testing/sysfs-class-led-driver-huawei-wmi`.
    - Использует именованные offsets/event codes, endianness helpers и `sscanf` со строгой проверкой trailing input. Parser прошёл 20 valid/invalid тестов.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 checks** (1 ожидаемое предупреждение про добавление нового файла ABI и `MAINTAINERS`).
-   - Сборка конечной серии `huawei-wmi.o` на `pdx86/for-next` (`651456dcd`): без ошибок.
+   - Сборка конечной серии `huawei-wmi.o` на `pdx86/for-next` (`e3a6a03b2eae`): без ошибок.
    - Неизменное PM-поведение ранее проверено на DRA-XX: режимы `0/1/2`, `stop_timeout`, быстрые записи brightness перед suspend, сохранение `HIGH`, `OFF` и raw `AUTO` (`0x10`) после resume.
 
-4. **`v9-0004-platform-x86-huawei-wmi-add-refresh-rate-toggle-key.patch`**
+4. **`v10-0004-platform-x86-huawei-wmi-add-refresh-rate-toggle-.patch`**
    - Маппит `0x2a7` (`Fn+R`) → `KEY_REFRESH_RATE_TOGGLE`.
    - `checkpatch.pl --strict --no-tree`: **0 errors, 0 warnings, 0 checks**.
 
-5. **`v9-0005-hwmon-honor-fmi-add-DRA-XX-fan-support.patch`**
+5. **`v10-0005-hwmon-honor-fmi-add-DRA-XX-fan-support.patch`**
    - Добавляет DRA-XX в существующий `drivers/hwmon/honor-fmi.c` с прямым ACPI `\GFNS`, общим с FMI-XX.
    - Обновляет `Documentation/hwmon/honor-fmi.rst`: DRA-XX добавлен в список поддерживаемых систем, описание охватывает FMI-XX и DRA-XX.
    - Сохраняет имя `honor_fmi`, не добавляет отдельный transport и не создаёт конкурирующий `huawei_wmi` hwmon ABI.
@@ -49,7 +50,7 @@ v1 отправлена: 2026-12-10. v2 отправлена: 2026-12-11. v3 о�
 
 ## 3. Отправка
 
-### Ядро (`pdx86/for-next`, v9: `v9-0000-cover-letter.patch` + `v9-0001–0005`)
+### Ядро (`pdx86/for-next`, v10: `v10-0000-cover-letter.patch` + `v10-0001–0005`)
 
 v1 отправлена через `smtp.vivaldi.net` (`Message-ID: <20261210184549.20798-1-mfthesun@vivaldi.net>`). v2 отправлена в исходный тред 11.12.2026 (`Message-ID: <20261211201436.79072-1-mfthesun@vivaldi.net>`); все шесть писем получили SMTP `250`. v3 отправлена 12.12.2026 (`Message-ID: <20261211223404.113450-1-mfthesun@vivaldi.net>`); все пять писем получили SMTP `250`. Cover letter v4 отправлен 12.12.2026 (`Message-ID: <20261212080021.182584-1-mfthesun@vivaldi.net>`); он и patch 1/4 получили SMTP `250`, а patches 2/4–4/4 подтверждены в Webmail «Отправленные» после SMTP rate limit.
 
@@ -80,10 +81,11 @@ git -c credential.helper= \
   --cc="Guenter Roeck <linux@roeck-us.net>" \
   --cc="Fuwei Xie <12313607@mail.sustech.edu.cn>" \
   --cc="Nikita Dubrovskih <testname142@gmail.com>" \
+  --cc="Cian Ruane <cian.ruane1@gmail.com>" \
   --cc="platform-driver-x86@vger.kernel.org" \
   --cc="linux-hwmon@vger.kernel.org" \
   --cc="linux-kernel@vger.kernel.org" \
-  upstream/linux-pdx86/v9-*.patch
+  upstream/linux-pdx86/v10-*.patch
 ```
 
 ### `systemd` (`hwdb.d/60-keyboard.hwdb`)

@@ -18,8 +18,8 @@ jobs:
           test -s TIMELINE.md
           test -s upstream/README.md
           test -s upstream/systemd/0001-hwdb-silence-dummy-scancode-on-HONOR-MagicBook-Pro-1.patch
-          ls upstream/linux-pdx86/v9-*.patch | grep -q "v9-0000-cover-letter.patch"
-          test "$(ls -1 upstream/linux-pdx86/v9-*.patch | wc -l)" -eq 6
+          ls upstream/linux-pdx86/v10-*.patch | grep -q "v10-0000-cover-letter.patch"
+          test "$(ls -1 upstream/linux-pdx86/v10-*.patch | wc -l)" -eq 6
       - name: Repository hygiene check
         run: |
           if git ls-files | grep -qE '(\.ko$|gschemas\.compiled$)'; then
